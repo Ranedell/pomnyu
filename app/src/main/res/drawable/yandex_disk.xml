@@ -1,0 +1,13 @@
+<!-- Yandex Disk service icon · https://yastatic.net/s3/home/services/block/disk.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="44dp" android:height="44dp" android:viewportWidth="44" android:viewportHeight="44">
+    <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M7.32 20.95c-3.53 3.71-5.1 7.53-3.94 9.96C5.95 36.27 42.97 18.85 40.4 13.5c-1-2.1-5.33-3.39-10.84-3.01-1.3-.02-2.26-.34-3.28-.68l-.65-.21A13.05 13.05 0 0 0 10.16 16c-.23.44-.45.9-.67 1.36-.6 1.27-1.2 2.53-2 3.4a28.29 28.29 0 0 0-.17.18z"/>
+    <path android:fillColor="#0077ff" android:fillType="evenOdd" android:pathData="M26 30.74c10.27-4.83 16.4-13.33 14.73-16.8-1.67-3.48-11.67-2.86-21.94 1.98C8.53 20.75 1.9 27.96 3.56 31.43c1.66 3.48 12.18 4.14 22.44-.69z"/>
+    <path android:fillColor="#ffffff" android:fillType="evenOdd" android:pathData="M25.7 29.17c4.86-2.29 8.15-5.47 7.36-7.12-.78-1.64-5.36-1.12-10.21 1.16-4.86 2.29-8.15 5.47-7.37 7.12.8 1.64 5.37 1.12 10.22-1.16z"/>
+    <path android:fillType="evenOdd" android:pathData="M15.56 30.37l.08 6.17 13.5-.79 8.97-8.85-5.27-5.02-17.28 8.49z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="21.7" android:startY="28.74" android:endX="22.48" android:endY="33.27"
+                android:startColor="#66ffffff" android:endColor="#01ffffff"/>
+        </aapt:attr>
+    </path>
+</vector>

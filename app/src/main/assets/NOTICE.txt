@@ -1,0 +1,9 @@
+Помню
+Vosk API 0.3.75 and vosk-model-small-ru-0.22, Alpha Cephei, Apache License 2.0
+https://alphacephei.com/vosk/
+Java Native Access 5.18.1, JNA contributors, Apache License 2.0 option
+https://github.com/java-native-access/jna
+See LICENSE.txt.
+
+Яндекс Диск — значок сервиса Яндекса
+https://yastatic.net/s3/home/services/block/disk.svg

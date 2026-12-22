@@ -1,0 +1,14 @@
+repositories {
+    mavenCentral { metadataSources { mavenPom(); ignoreGradleMetadataRedirection() } }
+    google { content { includeGroupByRegex "androidx.*" } }
+}
+configurations { suite }
+dependencies {
+    suite 'junit:junit:4.13.2'
+    suite 'org.robolectric:robolectric:4.14.1'
+    suite 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7'
+}
+tasks.register('libraries', Copy) {
+    from configurations.suite
+    into '../.deps/robo'
+}

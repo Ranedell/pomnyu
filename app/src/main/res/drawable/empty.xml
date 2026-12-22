@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="210dp" android:height="166dp" android:viewportWidth="210" android:viewportHeight="166">
+    <path android:fillColor="#EEEBFF" android:pathData="M30,88C30,38 75,14 118,18C165,22 184,52 176,102C167,145 139,150 92,148C48,146 30,125 30,88"/>
+    <path android:fillColor="#DFDAF4" android:pathData="M45,145a61,6 0,1 0,122 0a61,6 0,1 0,-122 0"/>
+    <group android:pivotX="100" android:pivotY="86" android:rotation="-9">
+        <path android:strokeColor="#453586" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M73,124l-5,10M128,124l5,10M100,35V25"/>
+        <path android:fillColor="#866AF7" android:pathData="M47,55Q32,38 53,24Q73,12 83,32ZM117,32Q132,12 150,27Q167,41 153,56Z"/>
+        <path android:fillColor="#6946DE" android:pathData="M153,85a53,53 0,1 1,-106 0a53,53 0,1 1,106 0"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M144,85a44,44 0,1 1,-88 0a44,44 0,1 1,88 0"/>
+        <path android:strokeColor="#D0C6FF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M100,49v4M100,117v4M64,85h4M132,85h4"/>
+        <path android:strokeColor="#3B3264" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M100,61v24l17,11"/>
+        <path android:fillColor="#FFAA51" android:pathData="M106,85a6,6 0,1 1,-12 0a6,6 0,1 1,12 0"/>
+    </group>
+    <path android:fillColor="#44C2A1" android:strokeColor="#F8F8FC" android:strokeWidth="4" android:pathData="M171,122a25,25 0,1 1,-50 0a25,25 0,1 1,50 0"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M136,122l7,7 14,-15"/>
+    <path android:fillColor="#FFAD44" android:pathData="M172,24Q172,36 184,37Q172,38 172,50Q171,38 159,37Q171,36 172,24M23,85Q23,94 32,94Q23,95 23,104Q22,95 13,94Q22,94 23,85"/>
+    <path android:fillColor="#A495F4" android:pathData="M185,78a4,4 0,1 1,-8 0a4,4 0,1 1,8 0M32,41a3,3 0,1 1,-6 0a3,3 0,1 1,6 0"/>
+</vector>

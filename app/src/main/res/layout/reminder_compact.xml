@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView android:id="@+id/task_title" android:layout_width="match_parent" android:layout_height="19dp"
+        android:gravity="center_vertical" android:includeFontPadding="false" android:ellipsize="end" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="14sp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"/>
+    <include layout="@layout/reminder_actions" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="1dp"/>
+</LinearLayout>

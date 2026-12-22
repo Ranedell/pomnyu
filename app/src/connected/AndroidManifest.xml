@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <queries>
+        <package android:name="com.google.android.apps.docs"/>
+        <package android:name="ru.yandex.disk"/>
+        <package android:name="ru.mail.cloud"/>
+    </queries>
+    <application>
+        <service android:name=".DriveSync" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true"/>
+        <provider android:name=".SnapshotProvider" android:authorities="${applicationId}.snapshots"
+            android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>
