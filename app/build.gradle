@@ -7,6 +7,11 @@ def cloudPreview = providers.gradleProperty('cloudPreview').isPresent()
 def asrTest = providers.gradleProperty('asrTest').isPresent()
 if (asrTest && (!store || cloudPreview)) throw new GradleException('Use build.py --asr-test')
 def multi = !store || cloudPreview
+def releaseAbis = ['arm64-v8a','armeabi-v7a','x86_64','x86']
+def releaseAbi = providers.gradleProperty('releaseAbi').orNull
+if (releaseAbi && (multi || asrTest || !releaseAbis.contains(releaseAbi)))
+    throw new GradleException('Select one supported ABI for a signed release')
+def includeTiny = !multi && (!releaseAbi || releaseAbi == 'arm64-v8a')
 // Public OAuth application identifier. Authorization uses PKCE without a client secret.
 def clientFile = file('yandex-android.id')
 def sdkTest = providers.gradleProperty('yandexSdkTest').isPresent()
@@ -28,8 +33,8 @@ android {
         if (nativeLogin) manifestPlaceholders.YANDEX_CLIENT_ID = yaClient
         resValue 'string', 'ya_client', yaClient ?: 'unset'
         resValue 'bool', 'asr_test', asrTest.toString()
-        resValue 'bool', 'tiny_bundled', (!multi).toString()
-        ndk { abiFilters.addAll(asrTest ? ['arm64-v8a'] : ['arm64-v8a','armeabi-v7a','x86_64','x86']) }
+        resValue 'bool', 'tiny_bundled', includeTiny.toString()
+        ndk { abiFilters.addAll(releaseAbi ? [releaseAbi] : asrTest ? ['arm64-v8a'] : releaseAbis) }
     }
     signingConfigs {
         publication {
@@ -54,7 +59,7 @@ android {
     sourceSets.main.java.srcDir(multi ? 'src/multi/java' : 'src/rustore/java')
     sourceSets.main.java.srcDir(nativeLogin ? 'src/yandex/java' : 'src/code/java')
     sourceSets.main.assets.srcDir(multi ? 'src/connected/assets' : 'src/rustore/assets')
-    if (!multi) {
+    if (includeTiny) {
         sourceSets.main.jniLibs.srcDir rootProject.file('.deps/tiny/lib')
         sourceSets.main.assets.srcDir layout.buildDirectory.dir('tinySpeech')
     }
@@ -62,7 +67,7 @@ android {
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('speech')
     packaging { jniLibs { useLegacyPackaging true } }
 }
-if (!multi) {
+if (includeTiny) {
     tasks.register('tinyModel', Sync) {
         inputs.property('assetFormat', 'apache-v2')
         from(rootProject.file('.deps/tiny')) {

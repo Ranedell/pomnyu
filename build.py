@@ -81,10 +81,17 @@ if store:
     args.append("-Prustore=true")
     if preview:
         args.append("-PcloudPreview=true")
-run(gradle,*args,":app:assembleRelease",":app:testLibraries","-x","lintVitalRelease","--console=plain")
 apk=Path("app/build/outputs/apk/release/app-release.apk")
-run("java","-jar",tools/"lib/apksigner.jar","verify","--verbose",apk)
 target=Path("RuStore/1.6.0/Pomnyu-1.6.0.apk") if store else Path("Pomnyu.apk")
+if "--github-release" in sys.argv:
+    if not bundled or asr:
+        sys.exit("GitHub builds require the normal signed release")
+    from store.github_release import prepare
+    prepare(target, apk, tools, lambda abi: run(gradle,*args,"-PreleaseAbi="+abi,
+        ":app:assembleRelease","-x","lintVitalRelease","--console=plain"))
+    sys.exit(0)
+run(gradle,*args,":app:assembleRelease",":app:testLibraries","-x","lintVitalRelease","--console=plain")
+run("java","-jar",tools/"lib/apksigner.jar","verify","--verbose",apk)
 if bundled:
     from zipfile import ZipFile
     import gzip

@@ -1,4 +1,4 @@
-param([switch]$Offline, [switch]$Init, [switch]$ShowPassword, [switch]$CloudPreview)
+param([switch]$Offline, [switch]$Init, [switch]$ShowPassword, [switch]$CloudPreview, [switch]$GitHubRelease)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $folder = Join-Path $PSScriptRoot '.signing'
@@ -27,6 +27,7 @@ try {
     }
     if (!(Test-Path -LiteralPath $key)) { throw 'Missing release key.' }
     $options = @('build.py','--rustore')
+    if ($GitHubRelease) { $options += '--github-release' }
     if ($CloudPreview) { $options += '--cloud-preview' }
     if ($Offline) { $options += '--offline' }
     & python @options

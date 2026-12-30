@@ -3,7 +3,7 @@
   <h1>Помню</h1>
   <p>Напоминания и заметки с голосовым вводом на русском языке</p>
   <p><b>Android 8+</b> · Версия 1.6.0 · Сборка 21</p>
-  <p><a href="docs/guide.md">Сборка и настройка</a> · <a href="store/checklist.txt">Проверка выпуска</a> · <a href="https://pomnyu-privacy.appealingchasm5.chatgpt.site/">Конфиденциальность</a></p>
+  <p><a href="https://github.com/Ranedell/pomnyu/releases/latest">Скачать APK</a> · <a href="docs/guide.md">Сборка и настройка</a> · <a href="https://pomnyu-privacy.appealingchasm5.chatgpt.site/">Конфиденциальность</a></p>
 </div>
 
 <p align="center">
@@ -13,6 +13,10 @@
 </p>
 
 Скажите «Завтра в восемь вечера позвонить маме». Приложение предложит задачу «Позвонить маме» на завтра в 20:00. Проверьте время и нажмите «Сохранить».
+
+## Установка
+
+В [релизах](https://github.com/Ranedell/pomnyu/releases) выберите один APK. Для большинства современных телефонов подойдёт `arm64-v8a`. Если не знаете архитектуру, выбирайте `universal`. Оба варианта включают TinyASR для ARM64. Для 32-битных устройств ARM и эмуляторов x86 есть уменьшенные сборки с Vosk.
 
 ## Возможности
 
