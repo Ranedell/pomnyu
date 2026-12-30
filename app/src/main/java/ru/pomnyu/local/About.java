@@ -16,10 +16,11 @@ final class About {
         try { version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName; }
         catch(android.content.pm.PackageManager.NameNotFoundException ignored) {}
         a.sheetTitle(l,d,"Помню · "+version);
+        if(Voice.bundled(a)) a.add(l,a.label("Голосовой ввод · Только на устройстве\nTinyASR · Apache 2.0 · github.com/dkaraush/tinyasr\nSilero VAD · MIT",14,a.SUB,false),FILL,WRAP);
         a.gap(l,14);
         a.add(l,a.button("Политика конфиденциальности",a.PURPLE,a.PALE,()->read(a,"privacy.txt")),FILL,WRAP);
         a.gap(l,8);
-        a.add(l,a.button("Лицензии",a.PURPLE,a.PALE,()->read(a,Cloud.MULTI?new String[]{"NOTICE.txt","LICENSE.txt"}:new String[]{"NOTICE.txt","NOTICE-YANDEX.txt","LICENSE.txt"})),FILL,WRAP);
+        a.add(l,a.button("Лицензии",a.PURPLE,a.PALE,()->read(a,Voice.bundled(a)?new String[]{"NOTICE.txt","NOTICE-YANDEX.txt","LICENSE.txt","SILERO-LICENSE.txt","Apache-TinyASR.txt"}:Cloud.MULTI?new String[]{"NOTICE.txt","LICENSE.txt"}:new String[]{"NOTICE.txt","NOTICE-YANDEX.txt","LICENSE.txt"})),FILL,WRAP);
         a.gap(l,16); a.add(l,a.label("Поддержка",15,a.SUB,false),FILL,WRAP);
         TextView email=a.label(EMAIL,18,a.PURPLE,true);
         email.setTextIsSelectable(true); a.add(l,email,FILL,48);

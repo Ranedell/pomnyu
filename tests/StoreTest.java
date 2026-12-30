@@ -23,7 +23,7 @@ import static org.robolectric.Shadows.shadowOf;
 public class StoreTest {
     private MainActivity a;
     private View screen;
-    private final File folder=new File("RuStore/1.2.0/screenshots");
+    private final File folder=new File("RuStore/1.6.0/screenshots");
     private void idle() { shadowOf(android.os.Looper.getMainLooper()).idle(); }
     private View find(View v,String label) {
         if(v instanceof TextView && label.contentEquals(((TextView)v).getText())) return v;
@@ -62,7 +62,7 @@ public class StoreTest {
         i.anchor=i.due.getDayOfMonth(); i.save(a);
     }
     private void note(String title,String tags,boolean star) {
-        Item i=new Item(); i.title=title; i.setTags(tags); i.note=true; i.star=star; i.save(a);
+        Item i=new Item(); String[] parts=title.split("\\n",2); i.heading=parts[0]; i.title=parts.length==2?parts[1]:""; i.setTags(tags); i.note=true; i.star=star; i.save(a);
     }
     private void png(Bitmap b,File file) throws Exception {
         try(FileOutputStream stream=new FileOutputStream(file)) {
@@ -75,7 +75,7 @@ public class StoreTest {
         Bitmap b=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);
         logo.setBounds(0,0,512,512); logo.draw(new Canvas(b));
         assertEquals(255,Color.alpha(b.getPixel(0,0)));
-        png(b,new File("RuStore/1.2.0/icon-512.png"));
+        png(b,new File("RuStore/1.6.0/icon-512.png"));
     }
     private void card(String name,String title,String caption,int start,int end,int accent,View sheet) throws Exception {
         idle();
@@ -159,7 +159,7 @@ public class StoreTest {
         new SchedulePicker(a,LocalDate.now().plusDays(1).atTime(18,30),false,true,x->{}).show();
         card("test-move","Переносите дела","на удобное время",0,0,0,dialog());
         dismiss(); click(screen,"Заметки");
-        Item n=new Item(); n.note=true; n.title="В дорогу";
+        Item n=new Item(); n.note=true; n.heading="В дорогу"; n.title="Выезжаем в субботу утром.";
         n.list.add(new Item.Line("Билеты",true)); n.list.add(new Item.Line("Термос и кружки",false));
         n.list.add(new Item.Line("Зарядка",false));
         Editor note=new Editor(a,n); note.show(false);
@@ -224,7 +224,8 @@ public class StoreTest {
         click(screen,"#работа");
         card("03-tags","Разделяйте дела","по тегам",0xfffff2e8,0xffffbf97,0xffb4491c,null);
         click(screen,"Заметки");
-        card("04-notes","Сохраняйте мысли","в заметках",0xffefecff,0xffbfaefc,0xff6139d9,null);
+        click(screen,"Плитками");
+        card("04-notes","Заметки","плитками и списком",0xffefecff,0xffbfaefc,0xff6139d9,null);
         click(screen,"Задачи"); click(screen,"Настройки");
         Dialog prefs=ShadowDialog.getLatestDialog();
         assertNull(find(dialog(),"Проверка доставки"));

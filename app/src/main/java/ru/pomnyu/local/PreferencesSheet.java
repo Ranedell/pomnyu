@@ -50,7 +50,19 @@ final class PreferencesSheet {
         }
         row(R.drawable.theme,"Тема",THEMES[mode(a)],a.PURPLE,a.PALE,this::chooseTheme);
         row(R.drawable.music,"Мелодия напоминания",ReminderSound.title(a),a.PURPLE,a.PALE,()->ReminderSound.show(a));
-        row(R.drawable.cloud,Cloud.LABEL,Cloud.summary(a),a.dark?0xff93c7ff:0xff095bbd,a.dark?0xff1d3554:0xffe7f2ff,()->new Cloud(a).show());
+        if(Voice.selectable(a)) {
+            String[] engines={"Vosk","TinyASR"};
+            int current=Voice.tiny(a)?1:0;
+            row(R.drawable.mic,"Голосовой ввод",engines[current],a.PURPLE,a.PALE,()->
+                new Prompt(a).setTitle("Голосовой ввод")
+                    .setMessage("Обе модели работают без интернета. Выбор действует для задач и заметок. TinyASR добавляет знаки препинания.")
+                    .setSingleChoiceItems(engines,current,(d,n)->{
+                        a.getSharedPreferences("speech",0).edit().putBoolean("tiny",n==1).apply();
+                        feedback(body,false);
+                        render();
+                    }).setNegativeButton("Отмена",null).show());
+        }
+        if(!Voice.test(a)) row(R.drawable.cloud,Cloud.LABEL,Cloud.summary(a),a.dark?0xff93c7ff:0xff095bbd,a.dark?0xff1d3554:0xffe7f2ff,()->new Cloud(a).show());
         if(Cloud.diagnostics(a)) row(R.drawable.clock,"Проверка доставки","",a.PURPLE,a.PALE,()->Delivery.show(a));
         row(R.drawable.info,"О приложении и данных","",a.dark?a.PURPLE:0xff4362bc,a.dark?a.PALE:0xffe9eeff,()->About.show(a));
     }

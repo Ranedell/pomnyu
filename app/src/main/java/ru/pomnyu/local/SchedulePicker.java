@@ -1,7 +1,6 @@
 package ru.pomnyu.local;
 
 import android.app.Dialog;
-import android.text.*;
 import android.view.*;
 import android.widget.*;
 import java.time.*;
@@ -12,14 +11,20 @@ final class SchedulePicker {
     private final Ui a;
     private final LinearLayout body,grid;
     final Dialog dialog;
+    private final ExitGuard guard;
+    private final LocalDateTime initial;
     private LocalDate day;
     private YearMonth page;
     private final TextView month,today,tomorrow;
-    private final EditText hour,minute;
+    private final TimeWheel hour,minute;
 
     SchedulePicker(Ui ui,LocalDateTime initial,boolean clockOnly,boolean move,Consumer<LocalDateTime> apply) {
         a=ui; day=initial.toLocalDate(); page=YearMonth.from(day);
-        body=a.box(false); dialog=a.sheet(body);
+        this.initial=initial;
+        body=a.box(false);
+        LinearLayout container=a.box(false);
+        guard=new ExitGuard(a,container,body,move?"Если выйти сейчас, время напоминания останется прежним.":"Выбранные дата и время не применятся.");
+        dialog=a.sheet(container,this::requestClose);
         a.sheetTitle(body,dialog,move?"Перенести напоминание":clockOnly?"Время":"Дата и время");
         a.gap(body,16);
         LinearLayout shortcuts=a.box(true);
@@ -39,44 +44,34 @@ final class SchedulePicker {
         }
         LinearLayout time=a.box(true);
         a.add(time,a.label(clockOnly?date(initial):"Время",16,a.INK,true),0,WRAP,1);
-        hour=digits("Часы",initial.getHour()); minute=digits("Минуты",initial.getMinute());
-        a.add(time,hour,66,54);
-        TextView colon=a.label(":",24,a.SUB,true); colon.setGravity(Gravity.CENTER); a.add(time,colon,20,54);
-        a.add(time,minute,66,54);
+        hour=new TimeWheel(a,"Часы",24,initial.getHour());
+        minute=new TimeWheel(a,"Минуты",60,initial.getMinute());
+        a.add(time,hour,74,126);
+        TextView colon=a.label(":",24,a.SUB,true); colon.setGravity(Gravity.CENTER); a.add(time,colon,20,42);
+        a.add(time,minute,74,126);
         a.add(body,time,FILL,WRAP);
         TextView error=a.label("",14,a.RED,false); error.setVisibility(View.GONE);
         a.add(body,error,FILL,WRAP); a.gap(body,16);
         a.add(body,a.button(move?"Перенести":"Готово",a.ON_ACCENT,a.PURPLE,()->{
-            int h=read(hour),m=read(minute);
-            if(h<0||m<0||h>23||m>59) {
-                error.setText("Укажите часы от 00 до 23 и минуты от 00 до 59"); error.setVisibility(View.VISIBLE); return;
-            }
-            LocalDateTime value=day.atTime(h,m);
+            hour.settle(); minute.settle();
+            LocalDateTime value=day.atTime(hour.getValue(),minute.getValue());
             if(move&&!value.isAfter(LocalDateTime.now())) {
-                error.setText("Выберите время в будущем"); error.setVisibility(View.VISIBLE); return;
+                reject(body); error.setText("Выберите время в будущем"); error.setVisibility(View.VISIBLE); return;
             }
             feedback(body,false); apply.accept(value); dialog.dismiss();
         }),FILL,50);
     }
+    private void requestClose() {
+        hour.settle(); minute.settle();
+        boolean changed=!day.equals(initial.toLocalDate())||hour.getValue()!=initial.getHour()||minute.getValue()!=initial.getMinute();
+        guard.requestClose(dialog,changed,null);
+    }
     void show() { dialog.show(); }
-    private int read(EditText e) {
-        try { return Integer.parseInt(e.getText().toString()); }
-        catch(NumberFormatException ex) { return -1; }
-    }
-    private EditText digits(String label,int n) {
-        EditText e=a.field("00",24);
-        e.setInputType(InputType.TYPE_CLASS_NUMBER); e.setSingleLine(true);
-        e.setContentDescription(label); e.setSelectAllOnFocus(true); e.setGravity(Gravity.CENTER);
-        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
-        e.setText(String.format(RU,"%02d",n)); a.pill(e,a.PALE,16); e.setTextColor(a.PURPLE);
-        e.setOnClickListener(v->e.selectAll());
-        return e;
-    }
-    private void choose(LocalDate d) { day=d; page=YearMonth.from(d); render(); }
+    private void choose(LocalDate d) { if(!day.equals(d)) feedback(grid,false); day=d; page=YearMonth.from(d); render(); }
     private void turn(int by) {
         YearMonth target=page.plusMonths(by);
         if(target.isBefore(YearMonth.now())||target.getYear()>9999) return;
-        page=target; render();
+        feedback(month,false); page=target; render();
     }
     private void active(TextView v,boolean selected) {
         a.pill(v,selected?a.PURPLE:a.SOFT,15); v.setTextColor(selected?a.ON_ACCENT:a.INK); v.setSelected(selected);

@@ -69,21 +69,35 @@ final class Voice {
         new File(root,"complete").createNewFile();
         return result;
     }
+    static boolean test(Context c) { return c.getResources().getBoolean(R.bool.asr_test); }
+    static boolean bundled(Context c) { return c.getResources().getBoolean(R.bool.tiny_bundled); }
+    static boolean selectable(Context c) {
+        return bundled(c)&&Build.SUPPORTED_ABIS.length>0&&"arm64-v8a".equals(Build.SUPPORTED_ABIS[0]);
+    }
+    static boolean tiny(Context c) { return selectable(c)&&c.getSharedPreferences("speech",0).getBoolean("tiny",false); }
     private void listen(Context c) {
         AudioRecord mic=null;
         String text="";
         try {
-            if(model==null) model=load(c);
+            boolean useTiny=tiny(c);
+            if(useTiny) {
+                if(model!=null) { model.close(); model=null; }
+            } else {
+                TinySpeech.unload();
+                if(model==null) model=load(c);
+            }
+            String listening=selectable(c)?"Слушаю · "+(useTiny?"TinyASR":"Vosk"):"Слушаю…";
             if(stopped) { post("Запись остановлена","",true); return; }
             int rate=16000, mono=AudioFormat.CHANNEL_IN_MONO, pcm=AudioFormat.ENCODING_PCM_16BIT;
             int size=AudioRecord.getMinBufferSize(rate,mono,pcm);
             if(size<=0) throw new IOException("No PCM input");
-            try(Recognizer rec=new Recognizer(model,rate)) {
+            try(TinySpeech tiny=useTiny?TinySpeech.open(c):null;
+                Recognizer rec=useTiny?null:new Recognizer(model,rate)) {
                 mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,rate,mono,pcm,Math.max(size,16000));
                 if(stopped) { post("Запись остановлена","",true); return; }
                 mic.startRecording();
                 if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IOException("Microphone busy");
-                post("Слушаю…","",false);
+                post(listening,"",false);
                 short[] samples=new short[1600];
                 long start=SystemClock.elapsedRealtime();
                 String partial="";
@@ -92,22 +106,28 @@ final class Voice {
                     if(n<=0) throw new IOException("Microphone read failed");
                     float level=amplitude(samples,n);
                     ui.post(()->{ if(!stopped) meter.level(level); });
-                    if(rec.acceptWaveForm(samples,n)) {
+                    if(tiny!=null) {
+                        if(tiny.push(samples,n)) break;
+                        String p=tiny.result.text();
+                        if(!p.equals(partial)) { partial=p; post(listening,p,false); }
+                    } else if(rec.acceptWaveForm(samples,n)) {
                         text=new JSONObject(rec.getResult()).optString("text").trim();
                         if(!text.isEmpty()) break;
                     } else {
                         String p=new JSONObject(rec.getPartialResult()).optString("partial");
-                        if(!p.equals(partial)) { partial=p; post("Слушаю…",p,false); }
+                        if(!p.equals(partial)) { partial=p; post(listening,p,false); }
                     }
                     if(partial.isEmpty() && SystemClock.elapsedRealtime()-start>10000) break;
                 }
-                if(text.isEmpty()) text=new JSONObject(rec.getFinalResult()).optString("text").trim();
+                if(cancelled) return;
+                if(tiny!=null) text=tiny.finish();
+                else if(text.isEmpty()) text=new JSONObject(rec.getFinalResult()).optString("text").trim();
                 if(text.isEmpty()) text=partial;
             }
             post(text.isEmpty()?"Не расслышал. Попробуйте ещё раз":"Проверьте запись",text,true);
         } catch(Exception|LinkageError e) {
             Log.e("Voice","Offline recognition unavailable",e);
-            post(model==null?"Не удалось открыть модель. Проверьте свободное место":"Микрофон недоступен. Попробуйте ещё раз","",true);
+            post(tiny(c)?"Ошибка TinyASR. Проверьте микрофон и свободное место или выберите Vosk":model==null?"Не удалось открыть модель. Проверьте свободное место":"Микрофон недоступен. Попробуйте ещё раз","",true);
         } finally {
             if(mic!=null) mic.release();
         }

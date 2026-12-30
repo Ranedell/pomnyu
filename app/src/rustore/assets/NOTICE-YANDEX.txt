@@ -1,3 +1,14 @@
-Яндекс ID LoginSDK для Android 3.1.3, Яндекс
+Яндекс ID LoginSDK для Android 3.1.3, Яндекс — Apache License 2.0
 https://yandex.ru/dev/id/doc/ru/mobile-sdk/dg/concepts/about
 AndroidX, Kotlin, OkHttp и Okio — Apache License 2.0. См. LICENSE.txt.
+
+TinyASR · Telegram Messenger and contributors
+Russian recognition uses en-ru-uk.tzf.gz and the unmodified TinyASR library.
+https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+Apache License 2.0 · Apache-TinyASR.txt
+Training data attribution · YODAS v3, ESPnet, CC BY 3.0
+https://huggingface.co/datasets/espnet/yodas3
+https://creativecommons.org/licenses/by/3.0/
+
+Silero VAD · Silero Team · MIT · SILERO-LICENSE.txt
+https://github.com/snakers4/silero-vad

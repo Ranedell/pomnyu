@@ -22,7 +22,9 @@ public final class MainActivity extends Ui {
     private TextView today;
     private Editor editor;
     private PreferencesSheet preferences;
-    private ImageView storage;
+    private ImageView storage,viewMode;
+    private boolean tiles;
+    private final Set<String> expandedTasks=new HashSet<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener backupChanges=(p,key)->refreshStorage();
     private String selectedTag="";
     private HorizontalScrollView tagScroll;
@@ -46,6 +48,11 @@ public final class MainActivity extends Ui {
         add(title,name,FILL,WRAP);
         today=label("",13,SUB,false); add(title,today,FILL,WRAP);
         add(toolbar,title,0,WRAP,1);
+        tiles=getSharedPreferences("appearance",0).getBoolean("tiles",false);
+        viewMode=icon(R.drawable.tiles,"Плитками",PURPLE,0,10,()->{
+            tiles=!tiles; getSharedPreferences("appearance",0).edit().putBoolean("tiles",tiles).apply();
+            feedback(toolbar,false); render();
+        });
         storage=icon(R.drawable.cloud,Cloud.LABEL,PURPLE,0,11,()->new Cloud(this).show());
         add(toolbar,storage,44,46);
         refreshStorage();
@@ -64,7 +71,10 @@ public final class MainActivity extends Ui {
         tagScroll.setHorizontalScrollBarEnabled(false);
         filters=box(true); tagScroll.addView(filters);
         filters.setPadding(0,dp(9),0,0);
-        add(root,tagScroll,FILL,WRAP);
+        LinearLayout filterBar=box(true);
+        add(filterBar,tagScroll,0,WRAP,1);
+        add(filterBar,viewMode,44,44);
+        add(root,filterBar,FILL,WRAP);
         scroll=new ScrollView(this); list=box(false); scroll.addView(list);
         scroll.setFillViewport(true); scroll.setVerticalScrollBarEnabled(false);
         add(root,scroll,FILL,0,1);
@@ -152,13 +162,17 @@ public final class MainActivity extends Ui {
     private void addFilter(String tag) {
         boolean active=tag.equals(selectedTag);
         TextView chip=button(tag.isEmpty()?"Все":"#"+tag,active?ON_ACCENT:PURPLE,active?PURPLE:PALE,()->{
-            selectedTag=active?"":tag; scroll.scrollTo(0,0); render();
+            feedback(filters,false); selectedTag=active?"":tag; scroll.scrollTo(0,0); render();
         });
         chip.setTextSize(14); chip.setMinHeight(dp(38)); pad(chip,13,6);
         add(filters,chip,WRAP,WRAP); gap(filters,6);
     }
     private void edit(Item i,boolean mic) {
-        if(editor!=null) editor.dialog.dismiss();
+        if(editor!=null&&editor.dialog.isShowing()) {
+            Editor old=editor;
+            old.requestClose(()->{if(editor==old) editor=null;edit(i,mic);});
+            return;
+        }
         Editor next=new Editor(this,i);
         editor=next;
         next.dialog.setOnDismissListener(d->{next.stopVoice(); if(next.tools!=null) next.tools.cleanup(); if(editor==next) editor=null;});
@@ -170,6 +184,7 @@ public final class MainActivity extends Ui {
         edit(i,mic);
     }
     void saved(Item i) {
+        expandedTasks.remove(i.uid);
         search(false);
         select(i.note?1:i.done?2:0);
         if(i.due!=null&&!i.done&&Item.get(this,i.id)!=null&&!Alarms.allowed(this)) notifications(false);
@@ -177,11 +192,14 @@ public final class MainActivity extends Ui {
     }
     private void render() {
         today.setText(When.capital(format(LocalDateTime.now(),"EEEE, d MMMM")));
+        viewMode.setVisibility(tab==1?View.VISIBLE:View.GONE);
+        viewMode.setImageResource(tiles?R.drawable.rows:R.drawable.tiles);
+        viewMode.setContentDescription(tiles?"Списком":"Плитками");
         tabs.removeAllViews(); footer.removeAllViews(); list.removeAllViews();
         String[] names={"Задачи","Заметки","Готово"};
         for(int n=0;n<3;n++) {
             int index=n;
-            TextView t=button(names[n],n==tab?PURPLE:SUB,n==tab?SURFACE:0,()->select(index));
+            TextView t=button(names[n],n==tab?PURPLE:SUB,n==tab?SURFACE:0,()->{if(tab!=index) feedback(tabs,false);select(index);});
             pad(t,1,1); t.setTextSize(14); t.setSelected(n==tab);
             add(tabs,t,0,FILL,1);
         }
@@ -203,7 +221,8 @@ public final class MainActivity extends Ui {
             if(i.matches(q)) items.add(i);
         }
         filters.removeAllViews();
-        tagScroll.setVisibility(tags.isEmpty()?View.GONE:View.VISIBLE);
+        tagScroll.setVisibility(tags.isEmpty()&&tab!=1?View.GONE:View.VISIBLE);
+        if(tab==1&&tags.isEmpty()) add(filters,label("Заметки · "+items.size(),15,SUB,true),WRAP,38);
         if(!tags.contains(selectedTag)) selectedTag="";
         if(!tags.isEmpty()) { addFilter(""); for(String tag:tags) addFilter(tag); }
         if(!selectedTag.isEmpty()) items.removeIf(i->!i.tags.contains(selectedTag));
@@ -226,35 +245,81 @@ public final class MainActivity extends Ui {
         Map<String,List<String>> attachments=new HashMap<>();
         if(tab==1) for(String name:Pictures.all(this,null))
             attachments.computeIfAbsent(Pictures.uid(name),key->new ArrayList<>()).add(name);
+        LinearLayout pair=null;
         String prev="";
         for(Item i:items) {
-            String group=tab==2?"Выполнено":i.star?"Важное":i.note?"Все заметки":i.due==null?"Без даты":
+            String group=tab==1&&tiles?"":tab==2?"Выполнено":i.star?"Закреплённые":i.note?"Все заметки":i.due==null?"Без даты":
                 order(i)<System.currentTimeMillis()?"Просрочено":date(Item.local(order(i)));
             if(!group.equals(prev)) {
                 TextView h=label(group,15,group.equals("Просрочено")?RED:SUB,true); pad(h,4,9);
-                add(list,h,FILL,WRAP); prev=group;
+                add(list,h,FILL,WRAP); prev=group; pair=null;
             }
-            add(list,card(i,attachments.getOrDefault(i.uid,Collections.emptyList())),FILL,WRAP); gap(list,9);
+            View v=card(i,attachments.getOrDefault(i.uid,Collections.emptyList()));
+            if(tab==1&&tiles) {
+                if(pair==null) {
+                    pair=box(true); pair.setGravity(Gravity.TOP);
+                    add(pair,v,0,WRAP,1); gap(pair,9); add(pair,new Space(this),0,WRAP,1);
+                    add(list,pair,FILL,WRAP); gap(list,9);
+                } else {
+                    pair.removeViewAt(2); add(pair,v,0,WRAP,1); pair=null;
+                }
+            } else { add(list,v,FILL,WRAP); gap(list,9); }
         }
     }
     private long order(Item i) {
         return i.snooze>0?i.alarmTime():i.due==null?Long.MAX_VALUE:Item.millis(i.due);
     }
     private View card(Item i,List<String> names) {
-        LinearLayout row=box(true); pill(row,SURFACE,21); pad(row,4,10);
+        boolean tile=i.note&&tiles;
+        LinearLayout row=tile?new LinearLayout(this) {
+            @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                int side=MeasureSpec.getSize(widthSpec);
+                super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(side,MeasureSpec.EXACTLY));
+            }
+        }:box(true);
+        if(tile) row.setOrientation(LinearLayout.VERTICAL);
+        pill(row,SURFACE,tile?17:21); pad(row,tile?12:4,tile?8:10);
+        ImageView pin=icon(i.star?R.drawable.pinned:R.drawable.pin,i.star?"Открепить":"Закрепить",i.star?PURPLE:SUB,0,10,()->{
+            Item current=Item.get(this,i.id);
+            if(current!=null) { current.star=!current.star; current.save(this); }
+            render();
+        });
         row.setMinimumHeight(dp(74)); row.setOnClickListener(v->edit(i,false));
+        if(tile) {
+            tileContents(row,pin,i,names);
+            return row;
+        }
+        boolean expanded=!i.note&&expandedTasks.contains(i.uid);
+        LinearLayout controls=row;
+        if(expanded) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            controls=box(true);
+            add(row,controls,FILL,WRAP);
+        }
         if(!i.note) {
             ImageView tick=icon(i.done?R.drawable.check:R.drawable.circle,i.done?"Вернуть":"Выполнить",i.done?GREEN:0xffaaa5c0,0,12,()->{
                 if(i.done) { i.toggle(this); render(); }
-                else ConfirmActivity.ask(this,i,false,this::render);
+                else { feedback(list,false); ConfirmActivity.ask(this,i,false,this::render); }
             });
-            add(row,tick,48,48);
+            add(controls,tick,48,48);
+            if(expanded) add(controls,expansionLink(i,true),0,WRAP,1);
         } else gap(row,14);
-        LinearLayout text=box(false);
-        TextView body=label(i.title,17,i.done?SUB:INK,!i.note); body.setMaxLines(i.note?6:3);
-        body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView body=label(i.title,i.note?16:17,i.done?SUB:INK,!i.note);
+        TextView more=i.note||expanded?null:expansionLink(i,false);
+        LinearLayout text=more==null?box(false):collapsibleColumn(body,more);
+        if(!i.heading.isEmpty()) {
+            TextView head=preview(i.heading,17,INK,true,2);
+            PhoneLinks.bind(this,head);
+            add(text,head,FILL,WRAP);
+        }
+        if(!expanded) {
+            body.setMaxLines(i.note?6:3);
+            body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
         if(i.done) body.setPaintFlags(body.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
-        add(text,body,FILL,WRAP);
+        PhoneLinks.bind(this,body);
+        if(!i.title.isEmpty()) add(text,body,FILL,WRAP);
+        if(more!=null) add(text,more,FILL,WRAP);
         if(i.note&&!i.list.isEmpty()) {
             int complete=0;
             for(int n=0;n<i.list.size();n++) {
@@ -264,6 +329,7 @@ public final class MainActivity extends Ui {
                     TextView preview=label((line.checked?"✓  ":"○  ")+line.text,14,line.checked?SUB:INK,false);
                     preview.setSingleLine(true); preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     if(line.checked) preview.setPaintFlags(preview.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
+                    PhoneLinks.bind(this,preview);
                     gap(text,3); add(text,preview,FILL,WRAP);
                 }
             }
@@ -283,7 +349,7 @@ public final class MainActivity extends Ui {
         if(i.due!=null || i.note) {
             LocalDateTime t=i.note?Item.local(i.changed):Item.local(order(i));
             String detail=i.note?date(t)+" · "+format(t,"HH:mm"):
-                (i.snooze>0?"Отложено · ":"")+(i.star||i.done||order(i)<System.currentTimeMillis()?date(t)+" · ":"")+format(t,"HH:mm")
+                (i.alarm?"Будильник · ":"")+(i.snooze>0?"Отложено · ":"")+(i.star||i.done||order(i)<System.currentTimeMillis()?date(t)+" · ":"")+format(t,"HH:mm")
                 +(i.repeat==0?"":"  ·  "+When.repeatLabel(i.repeat,i.days));
             gap(text,4);
             add(text,label(detail,13,!i.note&&!i.done&&order(i)<System.currentTimeMillis()?RED:SUB,false),FILL,WRAP);
@@ -291,12 +357,123 @@ public final class MainActivity extends Ui {
         if(!i.tags.isEmpty()) {
             gap(text,4); add(text,label(i.tagLine(),13,PURPLE,true),FILL,WRAP);
         }
-        add(row,text,0,WRAP,1);
-        if(!i.done) add(row,icon(R.drawable.star,i.star?"Убрать из важных":"Сделать важным",i.star?GOLD:dark?0xff77768d:0xffc2bed2,0,13,()->{
-            i.star=!i.star; i.save(this); render();
-        }),48,48);
-        else gap(row,12);
+        if(expanded) {
+            pad(text,14,4);
+            add(row,text,FILL,WRAP);
+        } else add(row,text,0,WRAP,1);
+        if(!i.done) {
+            if(!i.note) {
+                LinearLayout actions=box(true);
+                if(i.due!=null) add(actions,icon(R.drawable.mute,"Снять напоминание",SUB,0,11,()->cancelAlarm(i)),42,44);
+                add(actions,icon(R.drawable.calendar,"Перенести",PURPLE,0,11,()->reschedule(i)),42,44);
+                add(actions,pin,42,44);
+                add(controls,actions,WRAP,WRAP);
+            } else add(row,pin,44,44);
+        } else gap(controls,12);
         return row;
+    }
+    private LinearLayout collapsibleColumn(TextView body,TextView more) {
+        more.setVisibility(View.GONE);
+        // Decide from the actual line breaks before laying out the card, including
+        // text with clickable spans, where the layout can contain extra lines.
+        LinearLayout column=new LinearLayout(this) {
+            @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                super.onMeasure(widthSpec,heightSpec);
+                android.text.Layout layout=body.getLayout();
+                if(layout==null) return;
+                int last=Math.min(body.getMaxLines(),layout.getLineCount())-1;
+                boolean clipped=last>=0&&(layout.getEllipsisCount(last)>0||layout.getLineEnd(last)<body.length());
+                int visibility=clipped?View.VISIBLE:View.GONE;
+                if(more.getVisibility()!=visibility) {
+                    more.setVisibility(visibility);
+                    super.onMeasure(widthSpec,heightSpec);
+                }
+            }
+        };
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+    private TextView expansionLink(Item i,boolean expanded) {
+        TextView link=label(expanded?"Свернуть":"Показать полностью",14,PURPLE,true);
+        link.setMinHeight(dp(38));
+        link.setOnClickListener(v->{
+            feedback(v,false);
+            if(expanded) expandedTasks.remove(i.uid); else expandedTasks.add(i.uid);
+            render();
+        });
+        return link;
+    }
+    private TextView preview(String text,int size,int color,boolean bold,int lines) {
+        TextView v=label(text,size,color,bold);
+        v.setMaxLines(lines); v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return v;
+    }
+    private void tileContents(LinearLayout row,ImageView pin,Item item,List<String> pictures) {
+        LinearLayout header=box(true);
+        String title=item.heading.isEmpty()?item.title:item.heading;
+        TextView head=preview(title,16,INK,true,2);
+        PhoneLinks.bind(this,head);
+        add(header,head,0,WRAP,1); add(header,pin,38,38);
+        add(row,header,FILL,WRAP);
+        LinearLayout content=box(false);
+        add(row,content,FILL,0,1);
+        if(!pictures.isEmpty()) {
+            ImageView image=NoteTools.picture(this,pictures.get(0),450);
+            add(content,image,FILL,0,1); gap(content,4);
+        } else if(!item.list.isEmpty()) {
+            for(int n=0;n<Math.min(3,item.list.size());n++) {
+                Item.Line line=item.list.get(n);
+                TextView v=preview((line.checked?"✓  ":"○  ")+line.text,14,line.checked?SUB:INK,false,1);
+                if(line.checked) v.setPaintFlags(v.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
+                PhoneLinks.bind(this,v);
+                add(content,v,FILL,0,1);
+            }
+            content.setWeightSum(3);
+        } else if(!item.heading.isEmpty()&&!item.title.isEmpty()) {
+            TextView desc=preview(item.title,15,INK,false,4);
+            desc.setGravity(Gravity.TOP|Gravity.START);
+            PhoneLinks.bind(this,desc);
+            add(content,desc,FILL,FILL);
+        }
+        String info=!item.tags.isEmpty()?item.tagLine():date(Item.local(item.changed));
+        add(row,preview(info,12,item.tags.isEmpty()?SUB:PURPLE,true,1),FILL,22);
+    }
+    private Item current(Item i) {
+        Item latest=Item.get(this,i.id);
+        if(latest==null||latest.changed!=i.changed||latest.done) {
+            toast("Задача уже изменилась"); render(); return null;
+        }
+        return latest;
+    }
+    private void cancelAlarm(Item i) {
+        new Prompt(this).setTitle("Снять напоминание?")
+            .setMessage(i.title+"\n\nЗадача останется в списке без даты, сигнала и повторов.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Снять",(d,n)->{
+                Item latest=current(i); if(latest==null) return;
+                Alarms.clear(this,i.id);
+                latest.due=null; latest.repeat=latest.days=latest.anchor=0;
+                latest.alarm=latest.fired=false; latest.snooze=0; latest.save(this);
+                feedback(list,true); render();
+            }).show();
+    }
+    private void reschedule(Item i) {
+        LocalDateTime now=LocalDateTime.now();
+        LocalDateTime initial=i.due!=null&&order(i)>System.currentTimeMillis()?Item.local(order(i)):now.plusHours(1);
+        new SchedulePicker(this,initial,false,true,t->{
+            Item latest=current(i); if(latest==null) return;
+            long posted=Delivery.prefs(this).getLong("posted"+i.id,0);
+            if(posted!=0) Alarms.move(this,latest,posted,Item.millis(t));
+            else {
+                if(latest.repeat>0) {
+                    if(!latest.due.isAfter(t)) latest.due=latest.next(t);
+                    else if(latest.snooze==0) latest.due=latest.next(latest.due);
+                    latest.snooze=Item.millis(t);
+                } else { latest.due=t; latest.anchor=t.getDayOfMonth(); latest.snooze=0; }
+                latest.fired=false; latest.save(this);
+            }
+            feedback(list,true); render();
+            if(!Alarms.allowed(this)) notifications(false);
+        }).show();
     }
     private void empty(boolean filtered) {
         list.setGravity(Gravity.CENTER); gap(list,14);

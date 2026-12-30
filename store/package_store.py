@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 src = Path(__file__).resolve().parent
 root = src.parent
-version = "1.2.0"
+version = "1.6.0"
 out = root / "RuStore" / version
 apk = out / f"Pomnyu-{version}.apk"
 archive = root / f"Pomnyu-RuStore-{version}.zip"
@@ -29,11 +29,11 @@ def read(*cmd):
 signature = read(jdk/"bin/java.exe", "-jar", tools/"lib/apksigner.jar", "verify", "--print-certs", apk)
 require("certificate SHA-256 digest: "+expected in signature, "Wrong signing key")
 manifest = read(tools/"aapt.exe", "dump", "badging", apk.name)
-require(f"name='ru.pomnyu.reminders' versionCode='16' versionName='{version}'" in manifest, "Wrong application")
+require(f"name='ru.pomnyu.reminders' versionCode='21' versionName='{version}'" in manifest, "Wrong application")
 require("application-debuggable" not in manifest, "Debug build")
 permissions = set(re.findall(r"uses-permission[^:]*: name='([^']+)'", manifest))
 require(permissions == {"android.permission."+name for name in
-    "INTERNET ACCESS_NETWORK_STATE POST_NOTIFICATIONS VIBRATE RECORD_AUDIO SCHEDULE_EXACT_ALARM RECEIVE_BOOT_COMPLETED".split()} | {"ru.pomnyu.reminders.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}, "Review permissions")
+    "INTERNET ACCESS_NETWORK_STATE POST_NOTIFICATIONS VIBRATE FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PLAYBACK WAKE_LOCK RECORD_AUDIO SCHEDULE_EXACT_ALARM RECEIVE_BOOT_COMPLETED".split()} | {"ru.pomnyu.reminders.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}, "Review permissions")
 with ZipFile(apk) as package:
     dex = b"".join(package.read(n) for n in package.namelist() if n.endswith(".dex"))
     for name in ("googleapis.com/drive", "googleapis.com/upload/drive", "Google Диск", "VK ID", "ru.mail.cloud",
@@ -88,7 +88,7 @@ card = fields(texts[0])
 require(len(card)==6 and all(len(f[1])<=limit for f,limit in zip(card,[30,80,4000,500,80,2048])), "Check listing fields")
 require(card[5][1].startswith("https://"), "Missing privacy URL")
 moderation = fields(texts[1])
-require(len(moderation)==15 and len(moderation[0][1])<=180, "Check declaration")
+require(len(moderation)==18 and len(moderation[0][1])<=180, "Check declaration")
 def blocks(pairs):
     return "".join(f'<section><h3>{escape(label)}</h3><article>{escape(value)}</article>'
         '<button type="button">Скопировать</button></section>' for label,value in pairs)
@@ -96,17 +96,17 @@ def blocks(pairs):
 gallery = "".join(f'<a href="{name}"><img src="{name}" alt="{i}"></a>' for i,name in enumerate(images[1:],1))
 sha = hashlib.sha256(apk.read_bytes()).hexdigest()
 info = f"""<header><img src="icon-512.png" alt=""><div><h1>Помню</h1>
-<small>RuStore · Android 8+ · {version} (16) · ru.pomnyu.reminders</small></div></header>
+<small>RuStore · Android 8+ · {version} (21) · ru.pomnyu.reminders</small></div></header>
 <nav><a href="https://console.rustore.ru/">Открыть RuStore Консоль</a>
 <a href="#card">Карточка</a><a href="#review">Модерация</a><a href="#steps">Проверки</a></nav>
 <section><h3>Файлы для загрузки</h3>
 <nav><a href="{apk.name}">{apk.name}</a><a href="icon-512.png">Иконка 512 × 512</a>
-<a href="screenshots/">Скриншоты</a><a href="{escape(card[5][1])}">Публичная политика</a><a href="privacy.html">Редакция для 1.2.0</a></nav>
-<aside>{gallery}</aside><p>Перед отправкой обновите публичную политику по редакции 1.2.0, проверьте напоминания и синхронизацию на телефоне.</p>
+<a href="screenshots/">Скриншоты</a><a href="{escape(card[5][1])}">Публичная политика</a><a href="privacy.html">Редакция для 1.6.0</a></nav>
+<aside>{gallery}</aside><p>Перед отправкой обновите публичную политику по редакции 1.6.0, проверьте напоминания и синхронизацию на телефоне.</p>
 <small>SHA-256 APK · {sha}</small></section>
 <h2 id="card">Карточка приложения</h2>Полезные инструменты · Бесплатно · Без рекламы и покупок
-{blocks(card)}<h2 id="review">Модерация и разрешения</h2>{blocks(moderation[:8])}
-<h2>Данные пользователя</h2>{blocks(moderation[8:])}
+{blocks(card)}<h2 id="review">Модерация и разрешения</h2>{blocks(moderation[:11])}
+<h2>Данные пользователя</h2>{blocks(moderation[11:])}
 <h2 id="steps">Проверки перед публикацией</h2><section><article>{escape((src/texts[2]).read_text("utf-8"))}</article></section>"""
 script = """<script>
 for(const b of document.querySelectorAll('button')) b.onclick=async()=>{

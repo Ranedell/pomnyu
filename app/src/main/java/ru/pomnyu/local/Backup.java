@@ -65,7 +65,7 @@ public final class Backup extends JobService {
             JSONObject j=array.getJSONObject(k);
             Item i=Item.decode(j);
             if(!j.has("uid")||!UUID.fromString(i.uid).toString().equals(i.uid)||!ids.add(i.uid)
-                ||i.title.trim().isEmpty()||i.repeat<0||i.repeat>=When.REPEATS.length
+                ||(i.title.trim().isEmpty()&&i.heading.trim().isEmpty())||i.repeat<0||i.repeat>=When.REPEATS.length
                 ||(i.repeat>0&&(i.due==null||i.anchor<1||i.anchor>31))||(i.note&&i.due!=null)
                 ||(i.due!=null&&(i.due.getYear()<1900||i.due.getYear()>9999))
                 ||i.snooze<0||i.snooze>253402300799999L||(i.snooze!=0&&i.due==null))

@@ -144,7 +144,7 @@ public class AndroidTest {
         Item note=new Item(); note.note=true;
         Editor e=new Editor(a,note); e.show(false);
         e.acceptSpeech("","в восемь вечера выпить таблетку");
-        assertEquals("В восемь вечера выпить таблетку",input(dialog()).getText().toString());
+        assertEquals("В восемь вечера выпить таблетку",((EditText)find(dialog(),"Текст заметки")).getText().toString());
         e.dialog.dismiss();
         e=new Editor(a,new Item()); e.show(false);
         e.acceptSpeech("","каждый день в восемь вечера выпить таблетку");
@@ -200,7 +200,7 @@ public class AndroidTest {
     @Test public void note() {
         click(screen,"Заметки"); click(screen,"Новая заметка");
         String text="завтра в 10 на встречу";
-        View d=dialog(); input(d).setText(text); click(d,"Сохранить");
+        View d=dialog(); ((EditText)find(d,"Текст заметки")).setText(text); click(d,"Сохранить");
         assertEquals(text,Item.all(a).get(0).title);
         assertNull(Item.all(a).get(0).due);
         click(screen,text); click(dialog(),"Удалить"); click(dialog(),"Удалить");
@@ -249,6 +249,96 @@ public class AndroidTest {
         assertEquals(View.VISIBLE,control.getVisibility());
         control.performClick(); idle();
     }
+    private void scrollTo(View root,String label,int value) {
+        TimeWheel wheel=(TimeWheel)find(root,label);
+        for(int n=0;n<60&&wheel.getValue()!=value;n++)
+            assertTrue(wheel.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,null));
+        assertEquals(value,wheel.getValue());
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void timeWheels() throws Exception {
+        LocalDateTime initial=LocalDate.now().plusDays(1).atTime(23,0);
+        LocalDateTime[] saved={null};
+        new SchedulePicker(a,initial,true,false,v->saved[0]=v).show();
+        View root=dialog(); idle();
+        TimeWheel hour=(TimeWheel)find(root,"Часы"),minute=(TimeWheel)find(root,"Минуты");
+        assertEquals(23,hour.getValue()); assertEquals(0,minute.getValue());
+        for(TimeWheel wheel:new TimeWheel[]{hour,minute}) {
+            float dy=wheel.getHeight()/3f*(wheel==hour?-1:1);
+            long start=android.os.SystemClock.uptimeMillis();
+            for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP}) {
+                MotionEvent event=MotionEvent.obtain(start,start+(action==MotionEvent.ACTION_DOWN?0:action==MotionEvent.ACTION_MOVE?300:600),
+                    action,wheel.getWidth()/2f,wheel.getHeight()/2f+(action==MotionEvent.ACTION_DOWN?0:dy),0);
+                assertTrue(wheel.dispatchTouchEvent(event)); event.recycle();
+            }
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(750));
+        }
+        assertEquals(0,hour.getValue()); assertEquals(59,minute.getValue());
+        snapshot(root,"time-wheel");
+        click(root,"Готово"); idle();
+        assertEquals(initial.toLocalDate().atTime(0,59),saved[0]);
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void tapThenSaveImmediately() {
+        LocalDateTime initial=LocalDate.now().plusDays(1).atTime(10,58);
+        LocalDateTime[] saved={null};
+        new SchedulePicker(a,initial,true,false,v->saved[0]=v).show();
+        View root=dialog(); idle();
+        View minutes=find(root,"Минуты");
+        for(int tap=0;tap<2;tap++) {
+            long start=android.os.SystemClock.uptimeMillis();
+            for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}) {
+                MotionEvent event=MotionEvent.obtain(start,start,action,minutes.getWidth()/2f,minutes.getHeight()*.85f,0);
+                assertTrue(minutes.dispatchTouchEvent(event)); event.recycle();
+            }
+        }
+        click(root,"Готово"); idle();
+        assertEquals(initial.withMinute(0),saved[0]);
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void severalReminders() {
+        Item[] items={ring(false),ring(false),ring(false)};
+        for(Item item:items) {
+            Notification n=posted(item);
+            for(RemoteViews layout:new RemoteViews[]{n.contentView,n.bigContentView,n.headsUpContentView}) {
+                View root=layout.apply(a,new FrameLayout(a));
+                for(int id:new int[]{R.id.plus_ten,R.id.plus_hour,R.id.tomorrow}) {
+                    ImageView button=root.findViewById(id);
+                    assertNotNull(button.getContentDescription()); assertNull(button.getImageTintList());
+                    android.graphics.Bitmap image=((android.graphics.drawable.BitmapDrawable)button.getDrawable()).getBitmap();
+                    int dark=0;
+                    for(int y=0;y<image.getHeight();y++) for(int x=0;x<image.getWidth();x++)
+                        if(image.getPixel(x,y)==0xff40278d) dark++;
+                    assertTrue(dark>30);
+                }
+            }
+        }
+        press(items[1],"Отложить на 1 час");
+        assertNotNull(posted(items[0])); assertNull(posted(items[1])); assertNotNull(posted(items[2]));
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void longReminder() throws Exception {
+        Item item=new Item();
+        item.title="Забрать заказ в пункте выдачи на втором этаже. Взять с собой паспорт и номер заказа. Если дверь закрыта, позвонить курьеру +79000000000";
+        item.due=LocalDate.now().plusDays(1).atTime(14,30); item.save(a);
+        click(screen,"Задачи");idle();
+        assertTrue(find(screen,"Показать полностью").isShown());
+        assertTrue(find(screen,"Показать полностью").getHeight()>=a.dp(38));
+        TextView shortText=(TextView)find(screen,item.title);
+        snapshot(screen,"long-list");
+        click(screen,"Показать полностью");idle();
+        TextView full=(TextView)find(screen,item.title);
+        assertTrue(full.getWidth()>shortText.getWidth());
+        assertTrue(full.getLineCount()>3);
+        assertEquals(item.title.length(),full.getLayout().getLineEnd(full.getLineCount()-1));
+        assertEquals(0,full.getLayout().getEllipsisCount(full.getLineCount()-1));
+        assertTrue(find(screen,"Перенести").isShown());
+        assertTrue(full.getText() instanceof android.text.Spanned);
+        snapshot(screen,"expanded-list");
+        click(screen,"Свернуть");idle();
+        assertTrue(find(screen,"Показать полностью").isShown());
+        assertEquals(3,((TextView)find(screen,item.title)).getMaxLines());
+        item.title="Строка 1\nСтрока 2\nСтрока 3\nСтрока 4"; item.save(a); click(screen,"Задачи");idle();
+        assertTrue(find(screen,"Показать полностью").getHeight()>=a.dp(38));
+        item.title="Заказ"; item.save(a); click(screen,"Задачи");idle();
+        assertFalse(find(screen,"Показать полностью").isShown());
+    }
     @Test public void notification() {
         Item i=ring(false);
         assertNotNull(posted(i).publicVersion);
@@ -263,11 +353,11 @@ public class AndroidTest {
     @Test public void snoozeChoices() {
         for(int minutes:new int[]{10,60}) {
             Item i=ring(false); long start=System.currentTimeMillis();
-            press(i,"+"+minutes);
+            press(i,minutes==10?"Отложить на 10 минут":"Отложить на 1 час");
             assertEquals(start+minutes*60000L,Item.get(a,i.id).alarmTime(),1000);
             assertNull(posted(i));
         }
-        Item i=ring(false); press(i,"Завтра");
+        Item i=ring(false); press(i,"Перенести на завтра в то же время");
         assertEquals(LocalDate.now().plusDays(1).atTime(i.due.toLocalTime()),Item.local(Item.get(a,i.id).alarmTime()));
     }
     @Test public void repeatConfirm() {
@@ -378,6 +468,17 @@ public class AndroidTest {
         Item i=Item.all(a).get(0);
         assertEquals(21,i.days); assertNotEquals(0,i.days&When.bit(i.due));
     }
+    @Test public void pastDateRejected() {
+        Item t=new Item(); t.title="Прогулка"; t.due=LocalDateTime.now().minusHours(2);
+        t.save(a);
+        Editor e=new Editor(a,t); e.show(false);
+        click(dialog(),"Без повтора");click(dialog(),"Каждый день");idle();
+        click(e.dialog.getWindow().getDecorView(),"Сохранить");idle();
+        assertTrue(e.dialog.isShowing());assertEquals(0,Item.get(a,t.id).repeat);
+        assertNotNull(find(e.dialog.getWindow().getDecorView(),"Это время уже прошло. Уточните дату или время"));
+        e.dialog.cancel();idle();assertTrue(e.dialog.isShowing()); e.dialog.cancel();idle();
+        assertTrue(e.dialog.isShowing());assertTrue(input(e.dialog.getWindow().getDecorView()).isShown());
+    }
     @Test public void speechWithoutPreposition() {
         Editor e=new Editor(a,new Item()); e.show(false);
         e.acceptSpeech("","восемь вечера картошка");
@@ -404,7 +505,7 @@ public class AndroidTest {
         assertEquals("move",open.getAction()); assertEquals(postedAt,open.getLongExtra("at",0));
         ConfirmActivity picker=Robolectric.buildActivity(ConfirmActivity.class,open).setup().get();
         snapshot(dialog(),"reschedule"); click(dialog(),"Завтра");
-        ((EditText)find(dialog(),"Часы")).setText("14"); ((EditText)find(dialog(),"Минуты")).setText("07");
+        scrollTo(dialog(),"Часы",14); scrollTo(dialog(),"Минуты",7);
         click(dialog(),"Перенести"); idle();
         assertTrue(picker.isFinishing());
         assertNull(posted(i)); Item updated=Item.get(a,i.id);
@@ -452,7 +553,7 @@ public class AndroidTest {
         assertEquals(3,Backup.decode(new java.io.ByteArrayInputStream(backup)).get(0).list.size());
         assertTrue(SyncState.read(SyncState.local(a).bytes()).items.get(note.uid).list.get(0).checked);
         click(screen,"В дорогу"); assertNotNull(find(dialog(),"Вернуть пункт"));
-        click(dialog(),"Убрать изображение"); click(dialog(),"Закрыть"); idle();
+        click(dialog(),"Убрать изображение"); click(dialog(),"Закрыть"); idle(); click(dialog(),"Выйти без сохранения"); idle();
         assertTrue(Pictures.location(a,name,false).exists());
         saved.delete(a); assertFalse(Pictures.location(a,name,false).exists());
     }
@@ -476,5 +577,207 @@ public class AndroidTest {
         click(d,"Сохранить"); idle();
         assertEquals(String.valueOf(ShadowToast.getTextOfLatestToast()),1,Item.all(a).size());
         Item note=Item.all(a).get(0); assertEquals(1,Pictures.all(a,note.uid).size());
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void overviewAndActions() throws Exception {
+        Item i=ring(false);
+        posted(i).contentIntent.send(); idle();
+        Intent show=shadowOf(a).getNextStartedActivity();
+        assertEquals("view",show.getAction());
+        ConfirmActivity panel=Robolectric.buildActivity(ConfirmActivity.class,show).setup().get();
+        View overview=dialog(); assertNull(input(overview)); assertNotNull(find(overview,i.title));
+        snapshot(overview,"overview");
+        click(overview,"✓  Выполнить"); click(dialog(),"Отмена"); idle();
+        assertFalse(panel.isFinishing()); assertFalse(Item.get(a,i.id).done);
+        click(overview,"+1 час"); idle();
+        assertTrue(panel.isFinishing()); assertNull(posted(i));
+        assertEquals(System.currentTimeMillis()+3600000,Item.get(a,i.id).alarmTime(),3000);
+        ConfirmActivity stale=Robolectric.buildActivity(ConfirmActivity.class,show).setup().get();
+        assertTrue(stale.isFinishing());
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void editorAndQuickActions() throws Exception {
+        click(screen,"Новая задача"); View editor=dialog();
+        input(editor).setText("Завтра в 7:30 на пробежку");
+        assertTrue(find(editor,"Уведомление").isSelected());
+        click(editor,"Будильник"); assertTrue(find(editor,"Будильник").isSelected());
+        snapshot(editor,"alarm-editor");
+        click(editor,"Сохранить"); idle(); Item i=Item.all(a).get(0);
+        assertTrue(i.alarm);
+        assertTrue(SyncState.read(SyncState.local(a).bytes()).items.get(i.uid).alarm);
+        click(screen,"Закрепить"); assertTrue(Item.get(a,i.id).star);
+        click(screen,i.title); View change=dialog();
+        input(change).setText("Исправление");
+        ShadowDialog.getLatestDialog().cancel(); idle();
+        assertSame(change,dialog()); assertTrue(find(dialog(),"Изменения не сохранены").isShown());snapshot(dialog(),"unsaved");
+        click(dialog(),"Остаться");idle(); assertEquals("Исправление",input(change).getText().toString());
+        click(change,"Закрыть"); click(dialog(),"Выйти без сохранения");idle();
+        assertEquals(i.title,Item.get(a,i.id).title);
+        click(screen,"Перенести");click(dialog(),"Завтра");
+        scrollTo(dialog(),"Часы",11);
+        scrollTo(dialog(),"Минуты",25);click(dialog(),"Перенести");idle();
+        assertEquals(LocalDate.now().plusDays(1).atTime(11,25),Item.get(a,i.id).due);
+        click(screen,"Снять напоминание");click(dialog(),"Отмена");idle();
+        assertNotNull(Item.get(a,i.id).due);
+        click(screen,"Снять напоминание");click(dialog(),"Снять");idle();
+        assertNull(Item.get(a,i.id).due); assertFalse(Item.get(a,i.id).alarm);
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void noteHeadingAndTiles() throws Exception {
+        Item i=new Item(); i.note=true;
+        Editor e=new Editor(a,i); e.show(false); View sheet=dialog();
+        ((EditText)find(sheet,"Заголовок")).setText("В поездку");
+        e.acceptSpeech("","завтра в восемь вечера взять билеты");
+        snapshot(sheet,"note-heading");
+        click(sheet,"Сохранить");idle();
+        assertEquals("В поездку",Item.get(a,i.id).heading);
+        assertEquals("Завтра в восемь вечера взять билеты",Item.get(a,i.id).title);
+        assertEquals("В поездку",SyncState.read(SyncState.local(a).bytes()).items.get(i.uid).heading);
+        for(String name:new String[]{"Покупки","Идея для выходных","Книги"}) {
+            Item j=new Item(); j.note=true; j.heading=name;
+            if(name.equals("Покупки")) {j.list.add(new Item.Line("Кофе",false)); j.list.add(new Item.Line("Сыр",true));}
+            else j.title=name.equals("Книги")?"Маленький принц":"Посмотреть на город с воды";
+            j.save(a);
+        }
+        idle();int tabWidth=find(screen,"Задачи").getWidth();
+        click(screen,"Заметки");click(screen,"Плитками");idle();snapshot(screen,"tiles");
+        assertEquals(tabWidth,find(screen,"Задачи").getWidth());
+        View tile=(View)find(screen,"В поездку").getParent().getParent();
+        assertTrue(tile.getWidth()>a.dp(120));assertEquals(tile.getWidth(),tile.getHeight()); assertTrue(find(screen,"В поездку").getHeight()>0);
+        assertNotNull(find(screen,"Списком"));assertTrue(a.getSharedPreferences("appearance",0).getBoolean("tiles",false));
+        assertEquals(4,SyncState.read(SyncState.local(a).bytes()).items.size());
+        click(screen,"Списком");assertNotNull(find(screen,"Плитками"));
+    }
+    private Item alarmNow() {
+        Item i=new Item();i.alarm=true;i.title="Будильник";
+        i.due=LocalDateTime.now().minusMinutes(1);i.save(a);
+        new Alarms().onReceive(a,new Intent("ring").putExtra("id",i.id));
+        return Item.get(a,i.id);
+    }
+    @Test public void alarmStopAndOverlap() throws Exception {
+        Item x=alarmNow(), y=alarmNow();
+        assertEquals(Notification.CATEGORY_ALARM,posted(x).category);
+        assertEquals(Ringing.CHANNEL,posted(x).getChannelId());
+        Intent first=shadowOf(a.getApplication()).getNextStartedService();
+        Intent second=shadowOf(a.getApplication()).getNextStartedService();
+        assertNotNull(first);assertNotNull(second);
+        assertEquals(Ringing.class.getName(),first.getComponent().getClassName());
+        Ringing service=Robolectric.buildService(Ringing.class).create().get();
+        try {
+            service.onStartCommand(first,0,1); service.onStartCommand(second,0,2);
+            assertTrue(Delivery.prefs(a).contains("ringing"+x.id));assertTrue(Delivery.prefs(a).contains("ringing"+y.id));
+            press(x,"Выполнить");
+            assertFalse(Delivery.prefs(a).contains("ringing"+x.id));assertTrue(Delivery.prefs(a).contains("ringing"+y.id));
+            assertFalse(Item.get(a,x.id).done);
+            posted(y).contentIntent.send(); idle();
+            Robolectric.buildActivity(ConfirmActivity.class,shadowOf(a).getNextStartedActivity()).setup();
+            assertFalse(Delivery.prefs(a).contains("ringing"+y.id));
+            service.onStartCommand(second,0,3);
+            assertFalse(Delivery.prefs(a).contains("ringing"+y.id));
+        } finally { service.onDestroy(); }
+    }
+    @Test public void alarmDismissAndSnooze() throws Exception {
+        Item x=alarmNow();
+        posted(x).deleteIntent.send(); idle();
+        assertFalse(Delivery.prefs(a).contains("ringing"+x.id));
+        assertFalse(Item.get(a,x.id).done);
+        Item y=alarmNow();press(y,"Отложить на 10 минут");
+        assertFalse(Delivery.prefs(a).contains("ringing"+y.id));
+        assertTrue(Item.get(a,y.id).alarm);assertTrue(Item.get(a,y.id).snooze>0);
+    }
+    @Test public void hapticPatterns() {
+        java.util.List<Integer> pulses=new java.util.ArrayList<>();
+        View sensor=new View(a) {
+            @Override public boolean performHapticFeedback(int effect) {
+                pulses.add(effect);return true;
+            }
+        };
+        a.addContentView(sensor,new ViewGroup.LayoutParams(1,1));
+        Ui.warning(sensor);
+        assertEquals(1,pulses.size());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(119));
+        assertEquals(1,pulses.size());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(1));
+        assertEquals(java.util.Arrays.asList(HapticFeedbackConstants.VIRTUAL_KEY,HapticFeedbackConstants.VIRTUAL_KEY),pulses);
+        Ui.reject(sensor);
+        assertEquals(HapticFeedbackConstants.REJECT,(int)pulses.get(2));
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void compactConfirmation() throws Exception {
+        Item i=ring(false);
+        View before=posted(i).contentView.apply(a,new FrameLayout(a));
+        before.findViewById(R.id.finish_task).performClick();idle();
+        View compact=posted(i).contentView.apply(a,new FrameLayout(a));
+        compact.measure(View.MeasureSpec.makeMeasureSpec(a.dp(260),View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(a.dp(48),View.MeasureSpec.AT_MOST));
+        compact.layout(0,0,a.dp(260),compact.getMeasuredHeight());
+        assertEquals(View.VISIBLE,compact.findViewById(R.id.confirm_row).getVisibility());
+        snapshot(compact,"compact-confirm");
+        compact.findViewById(R.id.yes).performClick();idle();
+        assertTrue(Item.get(a,i.id).done);
+    }
+    @Test public void numberFormats() {
+        for(String number:new String[]{"+79000000000","8 (900) 000-00-00","900 000 00 00","+7 900 000 00 00"}) {
+            PhoneLinks phone=PhoneLinks.first("Курьер "+number);
+            assertNotNull(number,phone); assertEquals("+79000000000",phone.number);
+            assertEquals("Курьер",phone.caption);
+        }
+        assertNull(PhoneLinks.first("Дом 8 подъезд 2, 20:30"));
+        assertNull(PhoneLinks.first("Срок 23.12.2026"));
+        assertNull(PhoneLinks.first("1234567890123456"));
+        assertNull(PhoneLinks.first("*123#"));
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void phoneInNotificationAndList() throws Exception {
+        Item i=new Item(); i.title="Курьер +79000000000";
+        i.due=LocalDateTime.now().minusMinutes(1);i.save(a);
+        new Alarms().onReceive(a,new Intent("ring").putExtra("id",i.id));idle();
+        click(screen,"Задачи");idle();
+        TextView label=(TextView)find(screen,i.title);
+        assertTrue(label.getText() instanceof android.text.Spanned);
+        android.text.Spanned spans=(android.text.Spanned)label.getText();
+        android.text.style.ClickableSpan[] links=spans.getSpans(0,spans.length(),android.text.style.ClickableSpan.class);
+        assertEquals(1,links.length);
+        links[0].onClick(label);
+        Intent target=shadowOf(a).getNextStartedActivity();
+        assertEquals(Intent.ACTION_DIAL,target.getAction());
+        assertEquals("+79000000000",target.getData().getSchemeSpecificPart());
+        snapshot(screen,"phone-list");
+        for(boolean big:new boolean[]{false,true}) {
+            View view=big?expanded(i):posted(i).contentView.apply(a,new FrameLayout(a));
+            int width=a.dp(280);
+            view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(a.dp(big?200:48),View.MeasureSpec.AT_MOST));
+            view.layout(0,0,width,view.getMeasuredHeight());
+            assertEquals("Курьер",((TextView)view.findViewById(R.id.task_title)).getText().toString());
+            TextView phone=view.findViewById(R.id.task_phone);assertEquals(View.VISIBLE,phone.getVisibility());
+            assertEquals("+79000000000",phone.getText().toString());
+            snapshot(view,big?"phone-expanded":"phone-compact");
+            phone.performClick();idle();
+            Intent open=shadowOf(a).getNextStartedActivity();
+            assertEquals("dial",open.getAction());
+            ConfirmActivity bridge=Robolectric.buildActivity(ConfirmActivity.class,open).setup().get();
+            Intent dial=shadowOf(bridge).getNextStartedActivity();
+            assertEquals(Intent.ACTION_DIAL,dial.getAction());assertEquals("+79000000000",dial.getData().getSchemeSpecificPart());
+            assertFalse(Item.get(a,i.id).done); assertNotNull(posted(i));
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void cancelMove() throws Exception {
+        Item i=ring(false); LocalDateTime due=i.due;
+        press(i,"Перенести на дату и время");
+        Intent open=shadowOf(a).getNextStartedActivity();
+        ConfirmActivity picker=Robolectric.buildActivity(ConfirmActivity.class,open).setup().get();
+        Dialog d=ShadowDialog.getLatestDialog();View v=dialog();
+        click(v,"Завтра"); scrollTo(v,"Часы",9);
+        scrollTo(v,"Минуты",27);
+        d.cancel();idle();
+        assertTrue(d.isShowing());assertFalse(picker.isFinishing());
+        assertTrue(find(v,"Остаться").isShown());snapshot(v,"move-warning");
+        click(v,"Остаться");idle();
+        assertEquals(27,((TimeWheel)find(v,"Минуты")).getValue());
+        click(v,"Назад");idle();assertTrue(find(v,"Выйти без сохранения").isShown());
+        click(v,"Выйти без сохранения");idle();
+        assertTrue(picker.isFinishing());assertNotNull(posted(i));assertEquals(due,Item.get(a,i.id).due);
+        click(screen,"Задачи");click(screen,"Перенести");
+        Dialog second=ShadowDialog.getLatestDialog();
+        second.cancel();idle();assertFalse(second.isShowing());
+        click(screen,"Перенести");View listPicker=dialog();click(listPicker,"Завтра");click(listPicker,"Назад");idle();
+        assertTrue(find(listPicker,"Остаться").isShown());click(listPicker,"Остаться");click(listPicker,"Перенести");idle();
+        assertNull(posted(i));assertEquals(LocalDate.now().plusDays(1),Item.get(a,i.id).due.toLocalDate());
     }
 }

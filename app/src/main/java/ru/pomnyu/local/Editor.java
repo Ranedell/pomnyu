@@ -16,7 +16,10 @@ final class Editor {
     final NoteTools tools;
     private final Item item;
     final Dialog dialog;
-    private final EditText input;
+    private final EditText input,headingField;
+    private TextView normalMode,alarmMode,alarmHint;
+    private boolean alarm;
+    private final ExitGuard guard;
     private final TextView tagButton;
     private final Item draft=new Item();
     private final TextView dateButton,timeButton,repeatButton,hint,saveButton;
@@ -32,14 +35,25 @@ final class Editor {
         a=activity; item=i;
         due=i.due; repeat=i.repeat; days=i.days;
         manual=manualRepeat=i.id!=0;
-        LinearLayout l=a.box(false); dialog=a.sheet(l);
+        LinearLayout container=a.box(false);
+        dialog=a.sheet(container,()->requestClose(null)); alarm=i.alarm;
+        LinearLayout l=a.box(false);
+        guard=new ExitGuard(a,container,l,"Если выйти сейчас, правки потеряются.");
         LinearLayout top=a.box(true);
         String heading=i.id!=0?(i.note?"Заметка":"Задача"):(i.note?"Новая заметка":"Новая задача");
         a.add(top,a.label(heading,21,a.INK,true),0,WRAP,1);
         if(i.id!=0) a.add(top,a.icon(R.drawable.trash,"Удалить",a.RED,0,12,this::delete),46,46);
-        a.add(top,a.icon(R.drawable.close,"Закрыть",a.SUB,a.SOFT,12,dialog::dismiss),42,42);
+        a.add(top,a.icon(R.drawable.close,"Закрыть",a.SUB,a.SOFT,12,dialog::cancel),42,42);
         a.add(l,top,FILL,48); a.gap(l,14);
-        input=a.field(i.note?"Текст заметки":"О чём напомнить?",19);
+        headingField=i.note?a.field("Заголовок",21):null;
+        if(i.note) {
+            headingField.setSingleLine(true); headingField.setText(i.heading);
+            headingField.setContentDescription("Заголовок");
+            headingField.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            a.add(l,headingField,FILL,WRAP);
+        }
+        input=a.field(i.note?"Текст заметки":"О чём напомнить?",i.note?17:19);
+        if(i.note) input.setContentDescription("Текст заметки");
         input.setMinLines(2); input.setMaxLines(i.note?8:4); input.setText(i.title); input.setSelection(i.title.length());
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         a.add(l,input,FILL,WRAP);
@@ -53,7 +67,7 @@ final class Editor {
         timeButton=a.button("",a.PURPLE,a.PALE,this::pickTime);
         repeatButton=a.button("",a.SUB,a.SOFT,this::pickRepeat);
         clear=a.icon(R.drawable.close,"Убрать дату и повтор",a.SUB,a.SOFT,13,()->{
-            manual=manualRepeat=true; due=null; repeat=0; days=0; stripTime=false; update();
+            feedback(input,false); manual=manualRepeat=true; due=null; repeat=0; days=0; alarm=false; stripTime=false; update();
         });
         if(!i.note) {
             LinearLayout attrs=a.box(true);
@@ -66,7 +80,13 @@ final class Editor {
             chip(quick,"+15 мин",()->set(LocalDateTime.now().plusMinutes(15).withNano(0)));
             chip(quick,"+1 час",()->set(LocalDateTime.now().plusHours(1).withNano(0)));
             chip(quick,"Завтра",()->set(LocalDate.now().plusDays(1).atTime(9,0)));
-            a.add(l,hs,FILL,WRAP); a.gap(l,6);
+            a.add(l,hs,FILL,WRAP); a.gap(l,12);
+            LinearLayout modes=a.box(true); a.pill(modes,a.SOFT,18); a.pad(modes,4,4);
+            normalMode=mode(modes,"Уведомление",false);
+            alarmMode=mode(modes,"Будильник",true);
+            a.add(l,modes,FILL,WRAP);
+            alarmHint=a.label("Звук и вибрация до нажатия на уведомление или кнопку. Громкость — как у будильника.",13,a.SUB,false);
+            a.pad(alarmHint,2,6); a.add(l,alarmHint,FILL,WRAP);
         }
         tools=i.note?new NoteTools(a,i,dialog,l):null;
         draft.tags.addAll(i.tags);
@@ -84,16 +104,48 @@ final class Editor {
         a.watch(input,()->{ if(!muted) parse(); });
         parse();
     }
+    private TextView mode(LinearLayout row,String text,boolean value) {
+        TextView v=a.button(text,a.INK,0,()->{alarm=value; update(); feedback(row,false);});
+        a.pad(v,6,6); v.setTextSize(14); v.setCompoundDrawablePadding(a.dp(4));
+        a.add(row,v,0,WRAP,1); return v;
+    }
+    private void paintMode(TextView v,boolean selected,int icon) {
+        v.setSelected(selected); a.pill(v,selected?a.SURFACE:0,14);
+        int color=selected?a.PURPLE:a.SUB;
+        v.setTextColor(color);
+        android.graphics.drawable.Drawable d=a.getDrawable(icon).mutate();
+        d.setTint(color); d.setBounds(0,0,a.dp(19),a.dp(19));
+        v.setCompoundDrawablesRelative(d,null,null,null);
+    }
+    private String heading() { return headingField==null?"":headingField.getText().toString().trim(); }
+    private boolean dirty() {
+        if(!raw().equals(item.title.trim())||!heading().equals(item.heading)||alarm!=item.alarm||
+            !Objects.equals(due,item.due)||days!=item.days||repeat!=item.repeat||!draft.tags.equals(item.tags)) return true;
+        if(tools==null) return false;
+        java.util.List<Item.Line> list=tools.list(false);
+        if(tools.loading||!tools.photos.equals(tools.original)||list.size()!=item.list.size()) return true;
+        for(int n=0;n<list.size();n++) {
+            Item.Line x=list.get(n),y=item.list.get(n);
+            if(x.checked!=y.checked||!x.text.equals(y.text)) return true;
+        }
+        return false;
+    }
+    void requestClose(Runnable next) {
+        stopVoice();
+        guard.requestClose(dialog,dirty(),next);
+    }
     // Hold only data, without Activity or View references, across a system theme change.
     static final class Draft {
         final Item item;
         final android.os.Bundle contents;
-        final String text,tags;
+        final String text,tags,heading;
+        final boolean alarm;
         final LocalDateTime due;
         final int repeat,days,caret;
         final boolean manual,manualRepeat,stripTime;
         Draft(Editor e) {
             contents=e.tools==null?null:e.tools.snapshot();
+            heading=e.heading(); alarm=e.alarm;
             item=e.item; text=e.input.getText().toString(); tags=e.draft.tagLine();
             due=e.due; repeat=e.repeat; days=e.days; caret=e.input.getSelectionStart();
             manual=e.manual; manualRepeat=e.manualRepeat; stripTime=e.stripTime;
@@ -101,6 +153,8 @@ final class Editor {
     }
     void restore(Draft saved) {
         if(tools!=null&&saved.contents!=null) tools.restore(saved.contents);
+        if(headingField!=null) headingField.setText(saved.heading);
+        alarm=saved.alarm;
         input.setText(saved.text); input.setSelection(Math.max(0,saved.caret));
         draft.setTags(saved.tags); displayTags();
         manual=saved.manual; manualRepeat=saved.manualRepeat; stripTime=saved.stripTime;
@@ -110,11 +164,12 @@ final class Editor {
     void saveNoteState(android.os.Bundle out) {
         if(tools==null) return;
         android.os.Bundle b=tools.snapshot();
-        b.putString("text",input.getText().toString()); b.putString("tags",draft.tagLine());
+        b.putString("heading",heading()); b.putString("text",input.getText().toString()); b.putString("tags",draft.tagLine());
         b.putString("item",item.encode().toString()); b.putInt("id",item.id);
         out.putBundle("noteDraft",b);
     }
     void restoreNote(android.os.Bundle b) {
+        headingField.setText(b.getString("heading",""));
         input.setText(b.getString("text","")); input.setSelection(input.length());
         draft.setTags(b.getString("tags","")); displayTags(); tools.restore(b);
     }
@@ -125,7 +180,7 @@ final class Editor {
     }
     private void chip(LinearLayout l,String text,Runnable run) {
         a.gap(l,6);
-        a.add(l,a.button(text,a.SUB,a.SOFT,run),WRAP,WRAP);
+        a.add(l,a.button(text,a.SUB,a.SOFT,()->{feedback(l,false);run.run();}),WRAP,WRAP);
     }
     private String raw() { return input.getText().toString().trim(); }
     private void parse() {
@@ -144,6 +199,10 @@ final class Editor {
         return stripTime && parsed!=null && parsed.due!=null?parsed.text:raw();
     }
     private void update() {
+        if(!item.note) {
+            paintMode(normalMode,!alarm,R.drawable.bell); paintMode(alarmMode,alarm,R.drawable.alarm);
+            alarmHint.setVisibility(alarm?View.VISIBLE:View.GONE);
+        }
         dateButton.setText(due==null?"Выбрать дату":date(due));
         timeButton.setText(due==null?"Время":format(due,"HH:mm"));
         boolean repeating=repeat!=0;
@@ -233,7 +292,7 @@ final class Editor {
         }
         new Prompt(a).setTitle("Теги").setView(l)
             .setPositiveButton("Применить",(d,n)->{
-                draft.setTags(field.getText().toString()); displayTags();
+                draft.setTags(field.getText().toString()); displayTags(); feedback(tagButton,true);
             }).setNegativeButton("Отмена",null).show();
         a.keyboard(field);
     }
@@ -251,32 +310,35 @@ final class Editor {
                 a.toast("Запись изменилась. Скопируйте правки и откройте её заново"); return;
             }
         }
+        if(alarm&&due==null) { reject(input); a.toast("Для будильника выберите дату и время"); pickDate(); return; }
         String t=title();
         if(tools!=null) {
             if(tools.loading) { a.toast("Дождитесь загрузки изображения"); return; }
             java.util.List<Item.Line> list=tools.list(false);
-            if(t.isEmpty()&&!list.isEmpty()) t="Список";
-            if(t.isEmpty()&&!tools.photos.isEmpty()) t="Изображение";
-            if(!t.isEmpty()) {
+            if(heading().isEmpty()&&t.isEmpty()&&!list.isEmpty()) t="Список";
+            if(heading().isEmpty()&&t.isEmpty()&&!tools.photos.isEmpty()) t="Изображение";
+            if(!t.isEmpty()||!heading().isEmpty()) {
                 try { Pictures.commit(a,tools.original,tools.photos); }
                 catch(java.io.IOException e) { a.toast("Не удалось сохранить изображение. Проверьте свободное место");return; }
                 item.list.clear(); item.list.addAll(list);
             }
         }
-        if(t.isEmpty()) { input.setError("Введите текст"); input.requestFocus(); return; }
+        if(t.isEmpty()&&heading().isEmpty()) { reject(input); hint.setTextColor(a.RED); hint.setText("Введите текст"); input.requestFocus(); return; }
         boolean changed=!Objects.equals(item.due,due)||item.repeat!=repeat||item.days!=days;
         if(due!=null && changed) {
             if(repeat==2 && due.getDayOfWeek().getValue()>5) {
                 set(When.next(due,2,due.getDayOfMonth(),LocalDateTime.now()));
-                a.toast("Первый повтор перенесён на будний день"); return;
+                reject(input); a.toast("Первый повтор перенесён на будний день"); return;
             }
-            if(!due.isAfter(LocalDateTime.now())) { a.toast("Выберите время в будущем"); return; }
+            if(!due.isAfter(LocalDateTime.now())) { reject(input); hint.setTextColor(a.RED); hint.setText("Это время уже прошло. Уточните дату или время"); hint.requestRectangleOnScreen(new android.graphics.Rect(0,0,hint.getWidth(),hint.getHeight())); return; }
         }
         if(changed) {
             if(item.id!=0) Alarms.clear(a,item.id);
             item.anchor=due==null?0:due.getDayOfMonth(); item.snooze=0; item.fired=false;
             item.done=false;
         }
+        if(item.id!=0 && (alarm!=item.alarm||!item.title.equals(t))) Alarms.clear(a,item.id);
+        item.heading=heading(); item.alarm=alarm;
         item.title=t; item.due=due; item.days=repeat==When.CUSTOM?days:0; item.repeat=due==null?0:repeat;
         item.tags.clear(); item.tags.addAll(draft.tags);
         item.save(a); feedback(saveButton,true);
@@ -316,6 +378,7 @@ final class Editor {
     void acceptSpeech(String prefix,String text) {
         String value=joinSpeech(prefix,text);
         if(!item.note && !text.isEmpty()) {
+            if(Voice.tiny(a)) value=value.replaceFirst("(?<![.])\\.$","");
             When speech=When.parse(value,LocalDateTime.now());
             if(speech.due!=null) {
                 if(!manual || due==null) due=speech.due;

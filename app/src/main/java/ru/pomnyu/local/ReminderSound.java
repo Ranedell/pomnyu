@@ -18,7 +18,7 @@ final class ReminderSound {
     private static final String PREFIX="tasks.tone.";
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("alerts",0); }
     static String id(Context c) { return prefs(c).getString("channel",DEFAULT); }
-    private static Uri sound(Context c) {
+    static Uri sound(Context c) {
         NotificationChannel current=c.getSystemService(NotificationManager.class).getNotificationChannel(id(c));
         if(current!=null) return current.getSound();
         String saved=prefs(c).getString("uri",Settings.System.DEFAULT_NOTIFICATION_URI.toString());

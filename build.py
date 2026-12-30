@@ -46,7 +46,15 @@ aars = [
              "7f053e3ec99e14dd71259c82c1c8a02738d64a13c31226b2acc170f3060951e0")]
 model=download("ru.zip","https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip",
                "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4")
-store="--rustore" in sys.argv
+asr="--asr-test" in sys.argv
+store="--rustore" in sys.argv or asr
+bundled=store and "--cloud-preview" not in sys.argv and "--sdk-test" not in sys.argv
+if bundled:
+    for name,sha in [("en-ru-uk.tzf.gz","5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53"),
+                     ("silero_vad.onnx.gz","4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13")]:
+        download("tiny/"+name,"https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/"+name,sha)
+    for name in ["Apache-TinyASR.txt","SILERO-LICENSE.txt","lib/arm64-v8a/libtinyasr.so"]:
+        if not (deps/"tiny"/name).is_file(): sys.exit("Missing TinyASR dependency: "+name)
 preview="--cloud-preview" in sys.argv
 sdk_test="--sdk-test" in sys.argv
 if sdk_test:
@@ -54,7 +62,7 @@ if sdk_test:
 if preview and not store:
     sys.exit("Use release.ps1 -CloudPreview for the signed cloud test.")
 key=deps/"local-debug.jks"
-if not store and not key.exists():
+if (not store or asr) and not key.exists():
     run("keytool","-genkeypair","-keystore",key,"-storepass","android","-keypass","android",
         "-alias","pomnyu","-keyalg","RSA","-keysize","2048","-validity","10000","-dname","CN=Pomnyu Local Debug")
 
@@ -64,7 +72,9 @@ if not gradle:
     sys.exit("Install Gradle 9.5.1 or add it to PATH.")
 args=["--offline"] if "--offline" in sys.argv else []
 if store:
-    if sdk_test:
+    if asr:
+        args.append("-PasrTest=true")
+    elif sdk_test:
         args.append("-PyandexSdkTest=true")
     elif not os.environ.get("POMNYU_STORE_PASSWORD"):
         sys.exit("Use release.ps1 to unlock the RuStore signing key.")
@@ -74,8 +84,27 @@ if store:
 run(gradle,*args,":app:assembleRelease",":app:testLibraries","-x","lintVitalRelease","--console=plain")
 apk=Path("app/build/outputs/apk/release/app-release.apk")
 run("java","-jar",tools/"lib/apksigner.jar","verify","--verbose",apk)
-target=Path("RuStore/1.2.0/Pomnyu-1.2.0.apk") if store else Path("Pomnyu.apk")
-if sdk_test:
+target=Path("RuStore/1.6.0/Pomnyu-1.6.0.apk") if store else Path("Pomnyu.apk")
+if bundled:
+    from zipfile import ZipFile
+    import gzip
+    with ZipFile(apk) as z:
+        for name in ["en-ru-uk.tzf","silero_vad.onnx"]:
+            data=z.read("assets/"+name+".pack")
+            if data!=(deps/"tiny"/(name+".gz")).read_bytes() or not gzip.decompress(data):
+                sys.exit("Incorrect speech model: "+name)
+        if b"Apache License" not in z.read("assets/Apache-TinyASR.txt") or any("GPL-TinyASR" in n for n in z.namelist()):
+            sys.exit("Incorrect speech engine license")
+        for name in ["assets/Apache-TinyASR.txt","assets/SILERO-LICENSE.txt","assets/ru.zip","lib/arm64-v8a/libtinyasr.so","lib/arm64-v8a/libvosk.so"]:
+            if not z.getinfo(name).file_size: sys.exit("Empty APK entry: "+name)
+    manifest=subprocess.check_output([tools/"aapt.exe","dump","badging",apk])
+    if asr:
+        if b"ru.pomnyu.speechtest" not in manifest or b"android.permission.INTERNET" in manifest:
+            sys.exit("Expected isolated offline test APK")
+        target=Path("SpeechTest/Pomnyu-Test-1.6.0.apk")
+    elif b"name='ru.pomnyu.reminders' versionCode='21' versionName='1.6.0'" not in manifest or b"android.permission.INTERNET" not in manifest:
+        sys.exit("Expected main release with cloud support")
+elif sdk_test:
     target=out/"sdk-test.apk"
 elif preview and Path("app/yandex-android.id").is_file():
     target=Path("CloudTest/Pomnyu-1.1.0-beta.3.apk")

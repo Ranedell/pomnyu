@@ -14,11 +14,12 @@ final class Item {
     }
     final List<Line> list=new ArrayList<>();
     boolean matches(String query) {
-        if(title.toLowerCase(Locale.ROOT).contains(query)||tagLine().contains(query)) return true;
+        if(heading.toLowerCase(Locale.ROOT).contains(query)||title.toLowerCase(Locale.ROOT).contains(query)||tagLine().contains(query)) return true;
         for(Line line:list) if(line.text.toLowerCase(Locale.ROOT).contains(query)) return true;
         return false;
     }
-    String title="";
+    String title="",heading="";
+    boolean alarm;
     String uid=UUID.randomUUID().toString();
     final Set<String> tags=new LinkedHashSet<>();
     void setTags(String source) {
@@ -59,6 +60,10 @@ final class Item {
             i.title=j.getString("title");
             i.setTags(j.optString("tags"));
             i.note=j.optBoolean("note"); i.done=j.optBoolean("done"); i.star=j.optBoolean("star");
+            if(i.note) {
+                i.heading=j.optString("heading","");
+                if(j.optBoolean("emptyBody")&&!i.heading.isEmpty()) i.title="";
+            } else i.alarm=j.optBoolean("alarm");
             if(i.note && j.has("list")) {
                 JSONArray entries=j.getJSONArray("list");
                 for(int n=0;n<entries.length();n++) {
@@ -91,6 +96,11 @@ final class Item {
                 .put("repeat",repeat).put("anchor",anchor);
             // Older versions understand a weekly fallback, newer ones restore the exact days.
             if(repeat==When.CUSTOM) j.put("repeat",3).put("days",days);
+            if(alarm) j.put("alarm",true);
+            if(note&&!heading.isEmpty()) {
+                j.put("heading",heading);
+                if(title.isEmpty()) j.put("title",heading).put("emptyBody",true);
+            }
             if(note&&!list.isEmpty()) {
                 JSONArray entries=new JSONArray();
                 for(Line line:list) entries.put(new JSONObject().put("text",line.text).put("checked",line.checked));

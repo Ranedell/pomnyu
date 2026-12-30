@@ -2,6 +2,7 @@ package ru.pomnyu.local;
 
 import android.app.*;
 import android.content.*;
+import android.graphics.*;
 import android.net.Uri;
 import android.os.Build;
 import android.view.View;
@@ -23,6 +24,7 @@ public final class Alarms extends BroadcastReceiver {
         return Build.VERSION.SDK_INT<31 || c.getSystemService(AlarmManager.class).canScheduleExactAlarms();
     }
     static void clear(Context c,int id) {
+        Ringing.stop(c,id);
         c.getSystemService(NotificationManager.class).cancel(id);
         Delivery.prefs(c).edit().remove("posted"+id).remove("confirm"+id).apply();
     }
@@ -63,7 +65,9 @@ public final class Alarms extends BroadcastReceiver {
         if(!allowed(c)) return;
         Delivery.record(c,at,false);
         Delivery.prefs(c).edit().putLong("posted"+i.id,at).remove("confirm"+i.id).apply();
-        post(c,i,at,false,false);
+        boolean loud=i.alarm&&Ringing.available(c);
+        c.getSystemService(NotificationManager.class).notify(i.id,notification(c,i,at,false,false,loud?Ringing.CHANNEL:ReminderSound.id(c)));
+        if(loud) Ringing.start(c,i,at);
         boolean regular=!i.fired && Item.millis(i.due)<=System.currentTimeMillis()+1000;
         i.snooze=0;
         if(regular) {
@@ -79,7 +83,18 @@ public final class Alarms extends BroadcastReceiver {
     }
     private static RemoteViews layout(Context c,Item i,long at,boolean confirming,int layout) {
         RemoteViews v=new RemoteViews(c.getPackageName(),layout);
-        v.setTextViewText(R.id.task_title,confirming?"Выполнить «"+i.title+"»?":i.title);
+        PhoneLinks phone=confirming?null:PhoneLinks.first(i.title);
+        String title=phone==null?i.title:phone.caption;
+        v.setViewVisibility(R.id.task_title,title.isEmpty()?View.GONE:View.VISIBLE);
+        v.setTextViewText(R.id.task_title,confirming?"Выполнить «"+i.title+"»?":title);
+        if(phone!=null) {
+            v.setViewVisibility(R.id.task_phone,View.VISIBLE);
+            v.setTextViewText(R.id.task_phone,phone.underlined());
+            v.setContentDescription(R.id.task_phone,"Открыть в телефоне "+phone.number);
+            Intent dial=new Intent(c,ConfirmActivity.class).setAction("dial").putExtra("id",i.id)
+                .putExtra("at",at).setData(Uri.parse("pomnyu://dial/"+i.id+"/"+at));
+            v.setOnClickPendingIntent(R.id.task_phone,PendingIntent.getActivity(c,i.id,dial,FLAGS));
+        } else v.setViewVisibility(R.id.task_phone,View.GONE);
         v.setViewVisibility(R.id.choices,confirming?View.GONE:View.VISIBLE);
         v.setViewVisibility(R.id.confirm_row,confirming?View.VISIBLE:View.GONE);
         v.setOnClickPendingIntent(R.id.finish_task,button(c,i.id,at,"confirm"));
@@ -106,32 +121,58 @@ public final class Alarms extends BroadcastReceiver {
         }
         i.save(c); return true;
     }
-    private static void post(Context c,Item i,long at,boolean confirming,boolean update) {
-        PendingIntent open=PendingIntent.getActivity(c,i.id,new Intent(c,MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("id",i.id),FLAGS);
+    // Some notification hosts recolor TextViews when grouping reminders. Keep the
+    // lettering independent of the host theme and leave spoken labels in the layout.
+    private static void caption(Context c,RemoteViews compact,RemoteViews big,int id,String text) {
+        android.util.DisplayMetrics metrics=c.getResources().getDisplayMetrics();
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        paint.setTextSize(13*metrics.density);
+        paint.setColor(id==R.id.yes?Color.WHITE:0xff40278d);
+        Paint.FontMetricsInt font=paint.getFontMetricsInt();
+        Bitmap label=Bitmap.createBitmap(metrics,(int)Math.ceil(paint.measureText(text))+4,
+            font.bottom-font.top+2,Bitmap.Config.ARGB_8888);
+        new Canvas(label).drawText(text,2,1-font.top,paint);
+        compact.setImageViewBitmap(id,label);
+        big.setImageViewBitmap(id,label);
+    }
+    static Notification notification(Context c,Item i,long at,boolean confirming,boolean update,String channel) {
+        PendingIntent open=PendingIntent.getActivity(c,i.id,new Intent(c,ConfirmActivity.class)
+            .setAction("view").setData(Uri.parse("pomnyu://view/"+i.id+"/"+at))
+            .putExtra("at",at).putExtra("id",i.id),FLAGS);
         RemoteViews big=layout(c,i,at,confirming,R.layout.reminder);
         RemoteViews compact=layout(c,i,at,confirming,R.layout.reminder_compact);
-        String channel=ReminderSound.id(c);
+        if(confirming) {
+            caption(c,compact,big,R.id.back,"Отмена");
+            caption(c,compact,big,R.id.yes,"✓ Да, выполнено");
+        } else {
+            caption(c,compact,big,R.id.plus_ten,"+10 мин");
+            caption(c,compact,big,R.id.plus_hour,"+1 час");
+            caption(c,compact,big,R.id.tomorrow,"+1 день");
+        }
         Notification hidden=new Notification.Builder(c,channel).setSmallIcon(R.drawable.bell)
             .setContentTitle("Помню").setContentText("Напоминание").setContentIntent(open).build();
-        Notification n=new Notification.Builder(c,channel).setSmallIcon(R.drawable.bell)
+        return new Notification.Builder(c,channel).setSmallIcon(R.drawable.bell)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
             .setColor(0xff6847e3).setContentTitle(i.title).setWhen(at)
             .setContentText(confirming?"Отметить выполненной?":"Напоминание")
             .setCustomContentView(compact).setCustomHeadsUpContentView(compact).setCustomBigContentView(big).setStyle(new Notification.DecoratedCustomViewStyle())
-            .setOnlyAlertOnce(update).setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open).build();
-        c.getSystemService(NotificationManager.class).notify(i.id,n);
+            .setOnlyAlertOnce(update).setAutoCancel(false)
+            .setDeleteIntent(button(c,i.id,at,"dismiss"))
+            .setCategory(i.alarm?Notification.CATEGORY_ALARM:Notification.CATEGORY_REMINDER).setContentIntent(open).build();
     }
-    private static void handle(Context c,Item i,Intent intent) {
+    static void handle(Context c,Item i,Intent intent) {
         SharedPreferences p=Delivery.prefs(c);
         long at=p.getLong("posted"+i.id,0);
         if(at==0 || at!=intent.getLongExtra("at",-1)) return;
+        Ringing.stop(c,i.id);
         String type=intent.getAction();
+        if("dismiss".equals(type)) { clear(c,i.id); return; }
         if("confirm".equals(type)||"back".equals(type)) {
             boolean confirm="confirm".equals(type);
             p.edit().putBoolean("confirm"+i.id,confirm).apply();
-            post(c,i,at,confirm,true);
+            c.getSystemService(NotificationManager.class).notify(i.id,notification(c,i,at,confirm,true,
+                i.alarm&&Ringing.available(c)?Ringing.CHANNEL:ReminderSound.id(c)));
         } else if("complete".equals(type)&&p.getBoolean("confirm"+i.id,false)) {
             clear(c,i.id);
             // A repeating task has already advanced when the reminder rang.

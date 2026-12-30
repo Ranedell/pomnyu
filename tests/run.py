@@ -5,7 +5,9 @@ os.chdir(Path(__file__).resolve().parents[1])
 deps=Path(".deps/robo")
 store="--rustore" in __import__("sys").argv
 out=Path("build/store-tests" if store else "build/robo")
-apk="RuStore/1.2.0/Pomnyu-1.2.0.apk" if store else "Pomnyu.apk"
+apk="RuStore/1.6.0/Pomnyu-1.6.0.apk" if store else "Pomnyu.apk"
+asr="--asr-test" in __import__("sys").argv
+if asr: apk="SpeechTest/Pomnyu-Test-1.6.0.apk"
 if "--cloud-preview" in __import__("sys").argv:
     if store: raise ValueError("Choose only one variant")
     apk="CloudTest/Pomnyu-1.1.0-beta.3.apk" if Path("app/yandex-android.id").is_file() else "CloudTest/Pomnyu-1.1.0-beta.2.apk"
@@ -30,7 +32,9 @@ cp=os.pathsep.join([str(out),str(inter/"javac/release/compileReleaseJavaWithJava
     str(deps/"*"),str(libs/"*")])
 sdk=Path(os.environ.get("ANDROID_HOME",Path.home()/"AppData/Local/Android/Sdk"))
 classes=["AndroidTest","SyncTest"]
-if not store: classes.append("ConnectedTest")
+if asr: classes=['SpeechTest']
+elif store: classes.append('SpeechTest')
+elif not store: classes.append("ConnectedTest")
 if store or apk.endswith(("sdk-test.apk","beta.3.apk")): classes.append("YandexLoginTest")
 if store and Path("tests/StoreTest.java").exists(): classes.append("StoreTest")
 subprocess.run(["javac","-encoding","UTF-8","-cp",str(sdk/"platforms/android-34/android.jar")+os.pathsep+cp,"-d",out,*["tests/"+x+".java" for x in classes]],check=True)

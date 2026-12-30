@@ -50,8 +50,8 @@ final class Prompt {
         }),0,WRAP,1);
         if(!yes.isEmpty()) {
             if(!no.isEmpty()) a.gap(actions,10);
-            boolean danger=yes.equals("Удалить")||yes.equals("Отключить");
-            a.add(actions,a.button(yes,a.ON_ACCENT,danger?a.RED:a.PURPLE,()->{
+            boolean danger=yes.equals("Удалить")||yes.equals("Отключить")||yes.equals("Выйти")||yes.equals("Снять");
+            a.add(actions,a.button(yes,yes.equals("Выполнено")?0xffffffff:a.ON_ACCENT,yes.equals("Выполнено")?0xff107452:danger?a.RED:a.PURPLE,()->{
                 if(accept!=null) accept.onClick(d,DialogInterface.BUTTON_POSITIVE);
                 d.dismiss();
             }),0,WRAP,1);

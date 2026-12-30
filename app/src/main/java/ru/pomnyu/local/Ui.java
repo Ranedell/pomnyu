@@ -47,6 +47,17 @@ abstract class Ui extends Activity {
             HapticFeedbackConstants.CONFIRM:HapticFeedbackConstants.VIRTUAL_KEY;
         v.performHapticFeedback(effect);
     }
+    // Use the system haptics setting and device-specific effects, including on older phones.
+    static void warning(View v) {
+        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        v.postDelayed(()->{
+            if(v.isAttachedToWindow()) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        },120);
+    }
+    static void reject(View v) {
+        if(android.os.Build.VERSION.SDK_INT>=30) v.performHapticFeedback(HapticFeedbackConstants.REJECT);
+        else warning(v);
+    }
     static final int FILL=-1, WRAP=-2;
     static final Locale RU=new Locale("ru");
     int dp(int v) { return v<0?v:Math.round(v*getResources().getDisplayMetrics().density); }
@@ -87,7 +98,7 @@ abstract class Ui extends Activity {
         ImageView i=new ImageView(this);
         i.setImageResource(res); if(res!=R.drawable.yandex_disk) i.setColorFilter(color); i.setContentDescription(desc);
         i.setScaleType(ImageView.ScaleType.FIT_CENTER); pad(i,inset,inset); pill(i,bg,40);
-        if(run!=null) i.setOnClickListener(v->{ if(res==R.drawable.mic||res==R.drawable.star||res==R.drawable.check) feedback(v,false); run.run(); });
+        if(run!=null) i.setOnClickListener(v->{ if(res==R.drawable.mic||res==R.drawable.pin||res==R.drawable.pinned||res==R.drawable.check) feedback(v,false); run.run(); });
         return i;
     }
     EditText field(String hint,int size) {
@@ -118,13 +129,19 @@ abstract class Ui extends Activity {
     }
     void sheetTitle(LinearLayout body,Dialog d,String title) {
         LinearLayout row=box(true);
-        add(row,icon(R.drawable.back,"Назад",INK,SOFT,11,d::dismiss),44,44);
+        add(row,icon(R.drawable.back,"Назад",INK,SOFT,11,d::cancel),44,44);
         gap(row,12);
         add(row,label(title,21,INK,true),0,WRAP,1);
         add(body,row,FILL,WRAP);
     }
-    Dialog sheet(LinearLayout body) {
-        Dialog d=new Dialog(this);
+    Dialog sheet(LinearLayout body) { return sheet(body,null); }
+    Dialog sheet(LinearLayout body,Runnable requestClose) {
+        Dialog d=new Dialog(this) {
+            @Override public void cancel() {
+                if(requestClose!=null) requestClose.run();
+                else super.cancel();
+            }
+        };
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         ScrollView scroll=new ScrollView(this);
         GradientDrawable bg=rounded(SURFACE,0);
