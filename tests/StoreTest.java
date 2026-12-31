@@ -23,7 +23,7 @@ import static org.robolectric.Shadows.shadowOf;
 public class StoreTest {
     private MainActivity a;
     private View screen;
-    private final File folder=new File("RuStore/1.6.0/screenshots");
+    private final File folder=new File("RuStore/1.6.2/screenshots");
     private void idle() { shadowOf(android.os.Looper.getMainLooper()).idle(); }
     private View find(View v,String label) {
         if(v instanceof TextView && label.contentEquals(((TextView)v).getText())) return v;
@@ -75,7 +75,7 @@ public class StoreTest {
         Bitmap b=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);
         logo.setBounds(0,0,512,512); logo.draw(new Canvas(b));
         assertEquals(255,Color.alpha(b.getPixel(0,0)));
-        png(b,new File("RuStore/1.6.0/icon-512.png"));
+        png(b,new File("RuStore/1.6.2/icon-512.png"));
     }
     private void card(String name,String title,String caption,int start,int end,int accent,View sheet) throws Exception {
         idle();

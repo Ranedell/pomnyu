@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 src = Path(__file__).resolve().parent
 root = src.parent
-version = "1.6.0"
+version = "1.6.2"
 out = root / "RuStore" / version
 apk = out / f"Pomnyu-{version}.apk"
 archive = root / f"Pomnyu-RuStore-{version}.zip"
@@ -29,7 +29,7 @@ def read(*cmd):
 signature = read(jdk/"bin/java.exe", "-jar", tools/"lib/apksigner.jar", "verify", "--print-certs", apk)
 require("certificate SHA-256 digest: "+expected in signature, "Wrong signing key")
 manifest = read(tools/"aapt.exe", "dump", "badging", apk.name)
-require(f"name='ru.pomnyu.reminders' versionCode='21' versionName='{version}'" in manifest, "Wrong application")
+require(f"name='ru.pomnyu.reminders' versionCode='23' versionName='{version}'" in manifest, "Wrong application")
 require("application-debuggable" not in manifest, "Debug build")
 permissions = set(re.findall(r"uses-permission[^:]*: name='([^']+)'", manifest))
 require(permissions == {"android.permission."+name for name in
@@ -96,13 +96,13 @@ def blocks(pairs):
 gallery = "".join(f'<a href="{name}"><img src="{name}" alt="{i}"></a>' for i,name in enumerate(images[1:],1))
 sha = hashlib.sha256(apk.read_bytes()).hexdigest()
 info = f"""<header><img src="icon-512.png" alt=""><div><h1>Помню</h1>
-<small>RuStore · Android 8+ · {version} (21) · ru.pomnyu.reminders</small></div></header>
+<small>RuStore · Android 8+ · {version} (23) · ru.pomnyu.reminders</small></div></header>
 <nav><a href="https://console.rustore.ru/">Открыть RuStore Консоль</a>
 <a href="#card">Карточка</a><a href="#review">Модерация</a><a href="#steps">Проверки</a></nav>
 <section><h3>Файлы для загрузки</h3>
 <nav><a href="{apk.name}">{apk.name}</a><a href="icon-512.png">Иконка 512 × 512</a>
-<a href="screenshots/">Скриншоты</a><a href="{escape(card[5][1])}">Публичная политика</a><a href="privacy.html">Редакция для 1.6.0</a></nav>
-<aside>{gallery}</aside><p>Перед отправкой обновите публичную политику по редакции 1.6.0, проверьте напоминания и синхронизацию на телефоне.</p>
+<a href="screenshots/">Скриншоты</a><a href="{escape(card[5][1])}">Публичная политика</a><a href="privacy.html">Текст политики в приложении</a></nav>
+<aside>{gallery}</aside><p>Перед отправкой проверьте актуальность публичной политики, напоминания и синхронизацию на телефоне.</p>
 <small>SHA-256 APK · {sha}</small></section>
 <h2 id="card">Карточка приложения</h2>Полезные инструменты · Бесплатно · Без рекламы и покупок
 {blocks(card)}<h2 id="review">Модерация и разрешения</h2>{blocks(moderation[:11])}

@@ -82,7 +82,7 @@ if store:
     if preview:
         args.append("-PcloudPreview=true")
 apk=Path("app/build/outputs/apk/release/app-release.apk")
-target=Path("RuStore/1.6.0/Pomnyu-1.6.0.apk") if store else Path("Pomnyu.apk")
+target=Path("RuStore/1.6.2/Pomnyu-1.6.2.apk") if store else Path("Pomnyu.apk")
 if "--github-release" in sys.argv:
     if not bundled or asr:
         sys.exit("GitHub builds require the normal signed release")
@@ -108,8 +108,8 @@ if bundled:
     if asr:
         if b"ru.pomnyu.speechtest" not in manifest or b"android.permission.INTERNET" in manifest:
             sys.exit("Expected isolated offline test APK")
-        target=Path("SpeechTest/Pomnyu-Test-1.6.0.apk")
-    elif b"name='ru.pomnyu.reminders' versionCode='21' versionName='1.6.0'" not in manifest or b"android.permission.INTERNET" not in manifest:
+        target=Path("SpeechTest/Pomnyu-Test-1.6.2.apk")
+    elif b"name='ru.pomnyu.reminders' versionCode='23' versionName='1.6.2'" not in manifest or b"android.permission.INTERNET" not in manifest:
         sys.exit("Expected main release with cloud support")
 elif sdk_test:
     target=out/"sdk-test.apk"

@@ -25,13 +25,15 @@ public class AndroidTest {
         shadowOf(a.getApplication()).grantPermissions("android.permission.POST_NOTIFICATIONS");
         screen=a.getWindow().getDecorView();
     }
-    private View find(View v,String text) {
+    private View find(View v,String text) { return find(v,text,false); }
+    private View find(View v,String text,boolean visibleOnly) {
+        if(visibleOnly && v.getVisibility()!=View.VISIBLE) return null;
         if(text.contentEquals(String.valueOf(v.getContentDescription()))) return v;
         if(v instanceof TextView && text.contentEquals(((TextView)v).getText())) return v;
         if(v instanceof ViewGroup) {
             ViewGroup group=(ViewGroup)v;
             for(int i=0;i<group.getChildCount();i++) {
-                View found=find(group.getChildAt(i),text);
+                View found=find(group.getChildAt(i),text,visibleOnly);
                 if(found!=null) return found;
             }
         }
@@ -49,7 +51,7 @@ public class AndroidTest {
         return null;
     }
     private void click(View root,String text) {
-        View target=find(root,text); assertNotNull(text,target);
+        View target=find(root,text,true); assertNotNull(text,target);
         while(!target.isClickable()) target=(View)target.getParent();
         assertTrue(target.performClick());
     }
@@ -440,6 +442,24 @@ public class AndroidTest {
         assertTrue(ReminderSound.select(a,android.provider.Settings.System.DEFAULT_NOTIFICATION_URI));
         assertEquals("Системная",ReminderSound.title(a));
     }
+    private void checkRepeatIcon(String name) throws Exception {
+        Item daily=new Item(); daily.title="Полить цветы"; daily.repeat=1;
+        daily.due=LocalDate.now().plusDays(1).atTime(9,30); daily.save(a);
+        Item once=new Item(); once.title="Забрать заказ"; once.due=daily.due.plusHours(2); once.save(a);
+        click(screen,"Заметки"); click(screen,"Задачи"); idle();
+        TextView recurring=(TextView)find(screen,"09:30 · Ежедневно");
+        assertNotNull(recurring.getCompoundDrawablesRelative()[0]);
+        assertNull(((TextView)find(screen,"11:30")).getCompoundDrawablesRelative()[0]);
+        snapshot(screen,name);
+        assertEquals(1,recurring.getLineCount());
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void repeatIcon() throws Exception {
+        checkRepeatIcon("repeat-list");
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="ru-rRU-w360dp-h800dp-night-xxhdpi")
+    public void repeatIconDark() throws Exception {
+        checkRepeatIcon("repeat-list-dark");
+    }
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void selectedDays() throws Exception {
         click(screen,"Новая задача"); View sheet=dialog();
         input(sheet).setText("Плавание");
@@ -608,7 +628,7 @@ public class AndroidTest {
         input(change).setText("Исправление");
         ShadowDialog.getLatestDialog().cancel(); idle();
         assertSame(change,dialog()); assertTrue(find(dialog(),"Изменения не сохранены").isShown());snapshot(dialog(),"unsaved");
-        click(dialog(),"Остаться");idle(); assertEquals("Исправление",input(change).getText().toString());
+        click(dialog(),"Вернуться к редактированию");idle(); assertEquals("Исправление",input(change).getText().toString());
         click(change,"Закрыть"); click(dialog(),"Выйти без сохранения");idle();
         assertEquals(i.title,Item.get(a,i.id).title);
         click(screen,"Перенести");click(dialog(),"Завтра");
@@ -681,6 +701,48 @@ public class AndroidTest {
         Item y=alarmNow();press(y,"Отложить на 10 минут");
         assertFalse(Delivery.prefs(a).contains("ringing"+y.id));
         assertTrue(Item.get(a,y.id).alarm);assertTrue(Item.get(a,y.id).snooze>0);
+    }
+    @Test public void saveDraftOnExit() {
+        Item task=new Item();
+        Editor editor=new Editor(a,task); editor.show(false);
+        View sheet=dialog(); input(sheet).setText("Заказать книги");
+        click(sheet,"Закрыть"); idle();
+        assertTrue(find(sheet,"Сохранить",true).isShown());
+        editor.dialog.cancel(); idle();
+        assertTrue(input(sheet).isShown());
+        assertEquals("Заказать книги",input(sheet).getText().toString());
+        assertTrue(Item.all(a).isEmpty());
+        click(sheet,"Закрыть"); click(sheet,"Сохранить"); idle();
+        assertFalse(editor.dialog.isShowing());
+        assertEquals("Заказать книги",Item.get(a,task.id).title);
+
+        Editor edit=new Editor(a,task); edit.show(false); sheet=dialog();
+        input(sheet).setText("");
+        boolean[] continued={false};
+        edit.requestClose(()->continued[0]=true);
+        click(sheet,"Сохранить"); idle();
+        assertTrue(edit.dialog.isShowing()); assertFalse(continued[0]);
+        assertTrue(find(sheet,"Введите текст").isShown());
+        assertEquals("Заказать книги",Item.get(a,task.id).title);
+        input(sheet).setText("Забрать книги");
+        edit.requestClose(()->continued[0]=true);
+        click(sheet,"Сохранить"); idle();
+        assertFalse(edit.dialog.isShowing()); assertTrue(continued[0]);
+        assertEquals(1,Item.all(a).size());
+        assertEquals("Забрать книги",Item.get(a,task.id).title);
+    }
+    @Test @Config(qualifiers="ru-rRU-w360dp-h800dp-night-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) public void saveNoteOnExit() throws Exception {
+        Item note=new Item(); note.note=true;
+        Editor editor=new Editor(a,note); editor.show(false);
+        View sheet=dialog();
+        ((EditText)find(sheet,"Заголовок")).setText("Поездка");
+        editor.acceptSpeech("","взять билеты");
+        click(sheet,"Закрыть"); idle(); snapshot(sheet,"unsaved-dark");
+        click(sheet,"Сохранить"); idle();
+        assertFalse(editor.dialog.isShowing());
+        assertEquals("Поездка",Item.get(a,note.id).heading);
+        assertEquals("Взять билеты",Item.get(a,note.id).title);
     }
     @Test public void hapticPatterns() {
         java.util.List<Integer> pulses=new java.util.ArrayList<>();
@@ -767,8 +829,8 @@ public class AndroidTest {
         scrollTo(v,"Минуты",27);
         d.cancel();idle();
         assertTrue(d.isShowing());assertFalse(picker.isFinishing());
-        assertTrue(find(v,"Остаться").isShown());snapshot(v,"move-warning");
-        click(v,"Остаться");idle();
+        assertTrue(find(v,"Вернуться к редактированию").isShown());snapshot(v,"move-warning");
+        click(v,"Вернуться к редактированию");idle();
         assertEquals(27,((TimeWheel)find(v,"Минуты")).getValue());
         click(v,"Назад");idle();assertTrue(find(v,"Выйти без сохранения").isShown());
         click(v,"Выйти без сохранения");idle();
@@ -777,7 +839,7 @@ public class AndroidTest {
         Dialog second=ShadowDialog.getLatestDialog();
         second.cancel();idle();assertFalse(second.isShowing());
         click(screen,"Перенести");View listPicker=dialog();click(listPicker,"Завтра");click(listPicker,"Назад");idle();
-        assertTrue(find(listPicker,"Остаться").isShown());click(listPicker,"Остаться");click(listPicker,"Перенести");idle();
+        click(listPicker,"Сохранить");idle();
         assertNull(posted(i));assertEquals(LocalDate.now().plusDays(1),Item.get(a,i.id).due.toLocalDate());
     }
 }

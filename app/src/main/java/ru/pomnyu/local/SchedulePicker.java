@@ -23,7 +23,6 @@ final class SchedulePicker {
         this.initial=initial;
         body=a.box(false);
         LinearLayout container=a.box(false);
-        guard=new ExitGuard(a,container,body,move?"Если выйти сейчас, время напоминания останется прежним.":"Выбранные дата и время не применятся.");
         dialog=a.sheet(container,this::requestClose);
         a.sheetTitle(body,dialog,move?"Перенести напоминание":clockOnly?"Время":"Дата и время");
         a.gap(body,16);
@@ -52,19 +51,21 @@ final class SchedulePicker {
         a.add(body,time,FILL,WRAP);
         TextView error=a.label("",14,a.RED,false); error.setVisibility(View.GONE);
         a.add(body,error,FILL,WRAP); a.gap(body,16);
-        a.add(body,a.button(move?"Перенести":"Готово",a.ON_ACCENT,a.PURPLE,()->{
+        Runnable save=()->{
             hour.settle(); minute.settle();
             LocalDateTime value=day.atTime(hour.getValue(),minute.getValue());
             if(move&&!value.isAfter(LocalDateTime.now())) {
                 reject(body); error.setText("Выберите время в будущем"); error.setVisibility(View.VISIBLE); return;
             }
             feedback(body,false); apply.accept(value); dialog.dismiss();
-        }),FILL,50);
+        };
+        a.add(body,a.button(move?"Перенести":"Готово",a.ON_ACCENT,a.PURPLE,save),FILL,50);
+        guard=new ExitGuard(a,dialog,container,body,move?"Перенести напоминание на выбранное время?":"Применить выбранные дату и время?",save);
     }
     private void requestClose() {
         hour.settle(); minute.settle();
         boolean changed=!day.equals(initial.toLocalDate())||hour.getValue()!=initial.getHour()||minute.getValue()!=initial.getMinute();
-        guard.requestClose(dialog,changed,null);
+        guard.requestClose(changed,null);
     }
     void show() { dialog.show(); }
     private void choose(LocalDate d) { if(!day.equals(d)) feedback(grid,false); day=d; page=YearMonth.from(d); render(); }

@@ -5,9 +5,9 @@ os.chdir(Path(__file__).resolve().parents[1])
 deps=Path(".deps/robo")
 store="--rustore" in __import__("sys").argv
 out=Path("build/store-tests" if store else "build/robo")
-apk="RuStore/1.6.0/Pomnyu-1.6.0.apk" if store else "Pomnyu.apk"
+apk="RuStore/1.6.2/Pomnyu-1.6.2.apk" if store else "Pomnyu.apk"
 asr="--asr-test" in __import__("sys").argv
-if asr: apk="SpeechTest/Pomnyu-Test-1.6.0.apk"
+if asr: apk="SpeechTest/Pomnyu-Test-1.6.2.apk"
 if "--cloud-preview" in __import__("sys").argv:
     if store: raise ValueError("Choose only one variant")
     apk="CloudTest/Pomnyu-1.1.0-beta.3.apk" if Path("app/yandex-android.id").is_file() else "CloudTest/Pomnyu-1.1.0-beta.2.apk"

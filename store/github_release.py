@@ -16,7 +16,7 @@ def inspect(apk, tools, abis):
     if "certificate SHA-256 digest: " + CERT not in signature:
         raise ValueError(f"Unexpected certificate in {apk}")
     info = subprocess.check_output([tools/"aapt.exe", "dump", "badging", apk]).decode()
-    if "name='ru.pomnyu.reminders' versionCode='21' versionName='1.6.0'" not in info or "application-debuggable" in info:
+    if "name='ru.pomnyu.reminders' versionCode='23' versionName='1.6.2'" not in info or "application-debuggable" in info:
         raise ValueError(f"Unexpected app in {apk}")
     expected = {f"lib/{abi}/lib{name}.so" for abi in abis for name in ("vosk", "jnidispatch")}
     tiny = "arm64-v8a" in abis

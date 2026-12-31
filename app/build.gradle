@@ -28,8 +28,8 @@ android {
         applicationId asrTest ? 'ru.pomnyu.speechtest' : store ? 'ru.pomnyu.reminders' : 'ru.pomnyu.local'
         minSdk 26
         targetSdk 34
-        versionCode !multi ? 21 : (nativeLogin ? 14 : (cloudPreview ? 13 : 4))
-        versionName !multi ? '1.6.0' : (nativeLogin ? (sdkTest ? 'sdk-test' : '1.1.0-beta.3') : (cloudPreview ? '1.1.0-beta.2' : '0.4.0'))
+        versionCode !multi ? 23 : (nativeLogin ? 14 : (cloudPreview ? 13 : 4))
+        versionName !multi ? '1.6.2' : (nativeLogin ? (sdkTest ? 'sdk-test' : '1.1.0-beta.3') : (cloudPreview ? '1.1.0-beta.2' : '0.4.0'))
         if (nativeLogin) manifestPlaceholders.YANDEX_CLIENT_ID = yaClient
         resValue 'string', 'ya_client', yaClient ?: 'unset'
         resValue 'bool', 'asr_test', asrTest.toString()

@@ -10,42 +10,54 @@ import static ru.pomnyu.local.Ui.*;
 final class ExitGuard {
     private final Ui a;
     private final LinearLayout content,exitPanel;
-    private Runnable pendingExit;
+    private final Dialog dialog;
+    private Runnable pendingNext;
     private View lastFocus;
     private int scrollY;
-    ExitGuard(Ui a,LinearLayout container,LinearLayout content,String message) {
-        this.a=a;this.content=content;
+    ExitGuard(Ui a,Dialog dialog,LinearLayout container,LinearLayout content,String message,Runnable save) {
+        this.a=a;this.dialog=dialog;this.content=content;
         a.add(container,content,FILL,WRAP);
         exitPanel=a.box(false); exitPanel.setVisibility(View.GONE);
         a.add(container,exitPanel,FILL,WRAP);
         LinearLayout warning=a.box(true);
-        a.add(warning,a.icon(R.drawable.info,null,a.PURPLE,a.PALE,10,null),44,44);
-        a.gap(warning,12);
         a.add(warning,a.label("Изменения не сохранены",20,a.INK,true),0,WRAP,1);
+        a.gap(warning,8);
+        a.add(warning,a.icon(R.drawable.close,"Вернуться к редактированию",a.SUB,a.SOFT,12,this::stay),44,44);
         a.add(exitPanel,warning,FILL,WRAP); a.gap(exitPanel,14);
         a.add(exitPanel,a.label(message,16,a.SUB,false),FILL,WRAP);
         a.gap(exitPanel,22);
-        a.add(exitPanel,a.button("Остаться",a.ON_ACCENT,a.PURPLE,this::stay),FILL,50);
-        a.gap(exitPanel,6);
-        a.add(exitPanel,a.button("Выйти без сохранения",a.RED,0,()->{
-            Runnable exit=pendingExit; pendingExit=null;
-            if(exit!=null) exit.run();
-        }),FILL,48);
-
+        TextView confirm=a.button("Сохранить",a.ON_ACCENT,a.GREEN,()->{
+            Runnable next=pendingNext;
+            restore();
+            save.run();
+            // Validation errors leave the editor open with its draft intact.
+            if(!dialog.isShowing() && next!=null) next.run();
+        });
+        TextView discard=a.button("Выйти без сохранения",a.ON_ACCENT,a.RED,()->{
+            Runnable next=pendingNext;
+            pendingNext=null;
+            dialog.dismiss();
+            if(next!=null) next.run();
+        });
+        confirm.setMinHeight(a.dp(50)); discard.setMinHeight(a.dp(50));
+        a.add(exitPanel,confirm,FILL,WRAP);
+        a.gap(exitPanel,10);
+        a.add(exitPanel,discard,FILL,WRAP);
     }
-    private void stay() {
-        pendingExit=null;
+    private void restore() {
+        pendingNext=null;
         exitPanel.setVisibility(View.GONE); content.setVisibility(View.VISIBLE);
         if(lastFocus!=null) lastFocus.requestFocus();
         ScrollView scroll=(ScrollView)content.getParent().getParent();
         scroll.post(()->scroll.scrollTo(0,scrollY));
-        feedback(content,false);
     }
-    void requestClose(Dialog dialog,boolean dirty,Runnable next) {
-        if(pendingExit!=null) { stay(); return; }
-        Runnable leave=()->{dialog.dismiss();if(next!=null) next.run();};
-        if(!dirty) { leave.run(); return; }
-        pendingExit=leave; lastFocus=content.findFocus();
+    private void stay() {
+        restore(); feedback(content,false);
+    }
+    void requestClose(boolean dirty,Runnable next) {
+        if(exitPanel.getVisibility()==View.VISIBLE) { stay(); return; }
+        if(!dirty) { dialog.dismiss(); if(next!=null) next.run(); return; }
+        pendingNext=next; lastFocus=content.findFocus();
         ScrollView scroll=(ScrollView)content.getParent().getParent();
         scrollY=scroll.getScrollY();
         a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(content.getWindowToken(),0);

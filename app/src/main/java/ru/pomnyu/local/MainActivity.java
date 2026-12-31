@@ -350,9 +350,17 @@ public final class MainActivity extends Ui {
             LocalDateTime t=i.note?Item.local(i.changed):Item.local(order(i));
             String detail=i.note?date(t)+" · "+format(t,"HH:mm"):
                 (i.alarm?"Будильник · ":"")+(i.snooze>0?"Отложено · ":"")+(i.star||i.done||order(i)<System.currentTimeMillis()?date(t)+" · ":"")+format(t,"HH:mm")
-                +(i.repeat==0?"":"  ·  "+When.repeatLabel(i.repeat,i.days));
+                +(i.repeat==0?"":" · "+(i.repeat==1?"Ежедневно":When.repeatLabel(i.repeat,i.days)));
             gap(text,4);
-            add(text,label(detail,13,!i.note&&!i.done&&order(i)<System.currentTimeMillis()?RED:SUB,false),FILL,WRAP);
+            TextView schedule=label(detail,13,!i.note&&!i.done&&order(i)<System.currentTimeMillis()?RED:SUB,false);
+            if(!i.note && i.repeat!=0) {
+                android.graphics.drawable.Drawable repeat=getDrawable(R.drawable.repeat).mutate();
+                repeat.setTint(i.done?SUB:PURPLE);
+                repeat.setBounds(0,0,dp(17),dp(17));
+                schedule.setCompoundDrawablePadding(dp(5));
+                schedule.setCompoundDrawablesRelative(repeat,null,null,null);
+            }
+            add(text,schedule,FILL,WRAP);
         }
         if(!i.tags.isEmpty()) {
             gap(text,4); add(text,label(i.tagLine(),13,PURPLE,true),FILL,WRAP);

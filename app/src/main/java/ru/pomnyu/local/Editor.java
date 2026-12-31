@@ -38,7 +38,7 @@ final class Editor {
         LinearLayout container=a.box(false);
         dialog=a.sheet(container,()->requestClose(null)); alarm=i.alarm;
         LinearLayout l=a.box(false);
-        guard=new ExitGuard(a,container,l,"Если выйти сейчас, правки потеряются.");
+        guard=new ExitGuard(a,dialog,container,l,"Сохранить изменения перед выходом?",this::save);
         LinearLayout top=a.box(true);
         String heading=i.id!=0?(i.note?"Заметка":"Задача"):(i.note?"Новая заметка":"Новая задача");
         a.add(top,a.label(heading,21,a.INK,true),0,WRAP,1);
@@ -132,7 +132,7 @@ final class Editor {
     }
     void requestClose(Runnable next) {
         stopVoice();
-        guard.requestClose(dialog,dirty(),next);
+        guard.requestClose(dirty(),next);
     }
     // Hold only data, without Activity or View references, across a system theme change.
     static final class Draft {

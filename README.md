@@ -2,7 +2,7 @@
   <img src="docs/images/icon.png" alt="" width="90">
   <h1>Помню</h1>
   <p>Напоминания и заметки с голосовым вводом на русском языке</p>
-  <p><b>Android 8+</b> · Версия 1.6.0 · Сборка 21</p>
+  <p><b>Android 8+</b> · Версия 1.6.2 · Сборка 23</p>
   <p><a href="https://github.com/Ranedell/pomnyu/releases/latest">Скачать APK</a> · <a href="docs/guide.md">Сборка и настройка</a> · <a href="https://pomnyu-privacy.appealingchasm5.chatgpt.site/">Конфиденциальность</a></p>
 </div>
 
